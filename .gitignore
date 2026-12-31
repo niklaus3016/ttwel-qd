@@ -12,8 +12,8 @@ server.js
 .env.production
 !.env.example
 
-# Runtime demo data
-data/
+# Runtime demo data (root only; keep src/data tracked)
+/data/
 
 # Reference projects (third-party reference code, may contain credentials; not part of app source)
 houduan/
