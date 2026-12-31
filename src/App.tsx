@@ -47,7 +47,7 @@ import {
   subscribeJPushEvents,
   type NativeAppVersion,
 } from './utils/nativeBridge';
-import { APP_ICON_520, clearWeChatProfile } from './utils/assets';
+import { APP_ICON_520, MY_WECHAT_PROFILE, clearWeChatProfile } from './utils/assets';
 import { ProgressHub } from './components/ProgressHub';
 import { AssistCenter } from './components/AssistCenter';
 import {
@@ -141,6 +141,14 @@ export default function App() {
   const [home, setHome] = useState<HomeStateResponse | null>(null);
   const homeRef = useRef<HomeStateResponse | null>(null);
   homeRef.current = home;
+  const storedUid = (() => {
+    try {
+      return localStorage.getItem('tt520_uid') || '';
+    } catch {
+      return '';
+    }
+  })();
+  const currentUid = storedUid || home?.myAssist?.shareCode || MY_WECHAT_PROFILE.uid || '';
   const [apiLogs, setApiLogs] = useState<ApiTrafficLog[]>([]);
 
   // Single Source of Truth clock calibration: timeOffset = serverNow - performance.now()
@@ -502,10 +510,17 @@ export default function App() {
         onOpened: (msg) => openPushRef.current(msg),
       });
 
-      if (authMode === 'wechat' && res.registrationId) {
-        const alias = 'tt520_u_10086';
+      const pushUid = (() => {
+        try {
+          return localStorage.getItem('tt520_uid') || '';
+        } catch {
+          return '';
+        }
+      })() || MY_WECHAT_PROFILE.uid;
+      if (authMode === 'wechat' && res.registrationId && pushUid) {
+        const alias = `tt520_u_${pushUid}`;
         const tags = ['mode_B', isNativeAndroid() ? 'android' : 'web'];
-        await bindJPushUserAlias('10086', tags);
+        await bindJPushUserAlias(pushUid, tags);
         void prdApi.registerJPushDevice({
           registrationId: res.registrationId,
           alias,
@@ -1574,6 +1589,7 @@ export default function App() {
                     }
                     onOpenMobileQa={() => setShowMobileQa(true)}
                     onLogout={() => {
+                      const uidToUnbind = currentUid;
                       clearAuthToken();
                       clearWeChatProfile();
                       try {
@@ -1582,10 +1598,10 @@ export default function App() {
                         // Ignore storage errors
                       }
                       void clearJPushUserAlias();
-                      if (jpushInfo.registrationId) {
+                      if (jpushInfo.registrationId && uidToUnbind) {
                         void prdApi.unregisterJPushDevice({
                           registrationId: jpushInfo.registrationId,
-                          alias: 'tt520_u_10086',
+                          alias: `tt520_u_${uidToUnbind}`,
                         });
                       }
                       setAuthMode(null);
@@ -1613,7 +1629,7 @@ export default function App() {
               {/* Friends Leaderboard & Add Mutual Friend Bottom Sheet */}
               {showFriendsDrawer && (
                 <FriendsLeaderboardSheet
-                  myUid="10086"
+                  myUid={currentUid}
                   myWithdrawCount={home.withdrawRecords.length}
                   dailyMaxPerFriend={home.myAssist.dailyMaxPerFriend}
                   partners={home.assistedPartners}
@@ -1689,7 +1705,7 @@ export default function App() {
                           if (jpushInfo.registrationId) {
                             void prdApi.registerJPushDevice({
                               registrationId: jpushInfo.registrationId,
-                              alias: 'tt520_u_10086',
+                              alias: `tt520_u_${currentUid}`,
                               tags: ['mode_B', isNativeAndroid() ? 'android' : 'web'],
                               platform: isNativeAndroid() ? 'android' : 'web',
                               vendor: jpushInfo.vendor,
@@ -1925,7 +1941,7 @@ export default function App() {
         <Suspense fallback={null}>
           <MatrixBridgeOverlay
             app={activeBridgeApp}
-            uid="10086"
+            uid={currentUid}
             onCompleteOnServer={handleCompleteMatrixOnServer}
             onReturnToMain={() => void handleReturnFromBridge()}
           />

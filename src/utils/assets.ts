@@ -26,7 +26,7 @@ export interface WeChatProfile {
 
 const WECHAT_PROFILE_STORAGE_KEY = 'tt520_wechat_profile';
 const DEFAULT_WECHAT_PROFILE: WeChatProfile = {
-  uid: '10086',
+  uid: '',
   nickname: '橘子海',
   avatarUrl: wxAvatarSunsetSea,
   avatarText: '橘',

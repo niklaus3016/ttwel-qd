@@ -30,7 +30,7 @@ export const isNativeAdAvailable = (): boolean => {
 };
 
 export const getAdUserId = (): string => {
-  return localStorage.getItem('tt520_uid') || localStorage.getItem('userId') || '10086';
+  return localStorage.getItem('tt520_uid') || localStorage.getItem('userId') || '';
 };
 
 export const getAdDeviceId = (): string => {
