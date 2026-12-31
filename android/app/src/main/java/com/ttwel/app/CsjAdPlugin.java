@@ -592,8 +592,14 @@ public class CsjAdPlugin extends Plugin {
 
     private void setupMallRewardListener(TTRewardVideoAd ad, PluginCall call) {
         final boolean[] resolved = {false};
+        final long[] showAt = {0L};
+        final boolean[] rewardValid = {false};
+        final int[] rewardType = {0};
+        final int[] rewardAmount = {0};
+        final String[] rewardName = {"金币"};
         ad.setRewardAdInteractionListener(new TTRewardVideoAd.RewardAdInteractionListener() {
             @Override public void onAdShow() {
+                showAt[0] = System.currentTimeMillis();
                 sendDebugLog("MALL_REWARD", "广告展示");
                 extractShowInfo(ad);  // 输出实际命中的 ECPM/ADN/slotId（对比兜底 vs 竞价）
                 notifyListeners("onMallShow", new JSObject());
@@ -602,11 +608,17 @@ public class CsjAdPlugin extends Plugin {
                 notifyListeners("onMallClick", new JSObject());
             }
             @Override public void onAdClose() {
-                sendDebugLog("MALL_REWARD", "广告关闭");
+                long durationMs = showAt[0] > 0 ? (System.currentTimeMillis() - showAt[0]) : 0L;
+                sendDebugLog("MALL_REWARD", "广告关闭 durationMs=" + durationMs);
                 notifyListeners("onMallClose", new JSObject());
                 if (!resolved[0]) {
                     JSObject r = new JSObject();
                     r.put("closed", true);
+                    r.put("rewardVerify", rewardValid[0]);
+                    r.put("rewardType", rewardType[0]);
+                    r.put("rewardAmount", rewardAmount[0]);
+                    r.put("rewardName", rewardName[0]);
+                    r.put("durationMs", durationMs);
                     call.resolve(r);
                     resolved[0] = true;
                 }
@@ -616,22 +628,39 @@ public class CsjAdPlugin extends Plugin {
             @Override public void onVideoError() {
                 notifyListeners("onVideoDownloadFailed", new JSObject());
             }
-            @Override public void onRewardVerify(boolean rewardVerify, int rewardAmount, String rewardName, int errorCode, String errorMsg) {}
-            @Override public void onRewardArrived(boolean isRewardValid, int rewardType, Bundle extraInfo) {
+            @Override public void onRewardVerify(boolean rewardVerify, int rewardAmountVal, String rewardNameVal, int errorCode, String errorMsg) {
+                sendDebugLog("MALL_REWARD", "onRewardVerify verify=" + rewardVerify + ", amount=" + rewardAmountVal
+                        + ", name=" + rewardNameVal + ", errorCode=" + errorCode + ", errorMsg=" + errorMsg);
+                if (rewardVerify) {
+                    rewardValid[0] = true;
+                    rewardAmount[0] = rewardAmountVal;
+                    if (rewardNameVal != null && !rewardNameVal.isEmpty()) {
+                        rewardName[0] = rewardNameVal;
+                    }
+                }
+            }
+            @Override public void onRewardArrived(boolean isRewardValid, int rewardTypeVal, Bundle extraInfo) {
                 int amount = extraInfo != null ? extraInfo.getInt("reward_amount", 0) : 0;
-                sendDebugLog("MALL_REWARD", "奖励到达 valid=" + isRewardValid + ", type=" + rewardType + ", amount=" + amount);
+                rewardValid[0] = isRewardValid;
+                rewardType[0] = rewardTypeVal;
+                rewardAmount[0] = amount;
+                if (extraInfo != null) {
+                    rewardName[0] = extraInfo.getString("reward_name", "金币");
+                }
+                sendDebugLog("MALL_REWARD", "奖励到达 valid=" + isRewardValid + ", type=" + rewardTypeVal + ", amount=" + amount);
+                if (extraInfo != null) {
+                    for (String key : extraInfo.keySet()) {
+                        sendDebugLog("MALL_REWARD", "extraInfo." + key + "=" + extraInfo.get(key));
+                    }
+                }
                 JSObject r = new JSObject();
                 r.put("rewardVerify", isRewardValid);
-                r.put("rewardType", rewardType);
+                r.put("rewardType", rewardTypeVal);
                 if (extraInfo != null) {
                     r.put("rewardAmount", extraInfo.getInt("reward_amount", 0));
                     r.put("rewardName", extraInfo.getString("reward_name", "金币"));
                 }
                 notifyListeners("onMallReward", r);
-                if (!resolved[0]) {
-                    call.resolve(r);
-                    resolved[0] = true;
-                }
             }
             @Override public void onSkippedVideo() {}
         });

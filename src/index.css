@@ -1564,3 +1564,8 @@
     transition: none !important;
   }
 }
+
+/* Android 原生端状态栏安全留白：WebView 中 env(safe-area-inset-top) 可能为 0，兜底 36px */
+.native-android-safe-top {
+  padding-top: max(env(safe-area-inset-top), 36px);
+}

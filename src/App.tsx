@@ -709,13 +709,19 @@ export default function App() {
     setIsMallLoading(true);
     try {
       console.log('[MALL] 请求激励视频商城 slot=' + MALL_REWARD_SLOT_ID);
+      const startedAt = Date.now();
       const result = await CsjAd.openMallWithReward({
         userId: getAdUserId(),
         rewardGold: 100,
         rewardDuration: 30,
         slotId: MALL_REWARD_SLOT_ID,
       });
-      console.log('[MALL] 激励视频商城关闭 slot=' + MALL_REWARD_SLOT_ID + ':', result);
+      const elapsedMs =
+        typeof result?.durationMs === 'number' && result.durationMs > 0
+          ? result.durationMs
+          : Date.now() - startedAt;
+      console.log('[MALL] 激励视频商城关闭 slot=' + MALL_REWARD_SLOT_ID + ':', result, 'elapsedMs=' + elapsedMs);
+      // 必须由穿山甲确认有效浏览奖励（真实滑动浏览满 30 秒）才完成任务，不能仅凭停留时长判断
       if (result?.rewardVerify) {
         await submitMallBrowse({
           durationSec: 30,
@@ -723,7 +729,7 @@ export default function App() {
           adTransId: `mall_${generateUuid().slice(0, 12)}`,
         });
       } else {
-        showToast('需在商城浏览满 30 秒才能完成任务，请重新逛逛', 'error');
+        showToast('需在商城真实滑动浏览满 30 秒才能完成任务，请重新逛逛', 'error');
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : '';
@@ -743,7 +749,7 @@ export default function App() {
     const roundSnapshot = home.roundNo;
     setAdRoundSnapshot(roundSnapshot);
 
-    // Android 原生端：走穿山甲 GroMore 激励视频广告位匹配（105051643）
+    // Android 原生端：走穿山甲 GroMore 激励视频广告位匹配（105046430）
     if (isNativeAdAvailable()) {
       if (isAdMatching) return;
       setIsAdMatching(true);
@@ -1283,7 +1289,9 @@ export default function App() {
             home && (
               <>
                 <div
-                  className="flex-1 min-h-0 flex flex-col relative"
+                  className={`flex-1 min-h-0 flex flex-col relative ${
+                    isNativeAndroid() ? 'native-android-safe-top' : ''
+                  }`}
                   onClickCapture={(e) => {
                     if (authMode === 'guest') {
                       e.preventDefault();

@@ -4,8 +4,8 @@ import { isNativeAndroid } from './nativeBridge';
 
 /** 穿山甲应用 ID（与 Android MainApplication 中保持一致） */
 export const AD_APP_ID = '5947876';
-/** 激励视频广告位，按优先级从高到低排列（105051643 保价 1500） */
-export const AD_REWARD_SLOT_IDS = ['105051643'];
+/** 激励视频广告位，按优先级从高到低排列（105046430 保价 1500） */
+export const AD_REWARD_SLOT_IDS = ['105046430'];
 /** 默认激励视频广告位（Web 模拟广告与后端校验共用同一广告位 ID） */
 export const REWARD_VIDEO_SLOT_ID = AD_REWARD_SLOT_IDS[0];
 /** 抖音闭环电商「逛商场赢金币」广告位：D 竞价有奖励 */
