@@ -178,7 +178,7 @@ export const FloatingFriendsButton: React.FC<FloatingFriendsButtonProps> = ({
   onOpen,
 }) => {
   return (
-    <div className="fixed bottom-[80px] right-3 z-30 lg:absolute lg:bottom-[80px] lg:right-3 pointer-events-none select-none">
+    <div className="fixed bottom-[94px] right-3 z-30 lg:absolute lg:bottom-[94px] lg:right-3 pointer-events-none select-none">
       {/* Free-Silhouette Illustrated Friends Pendant (bird + envelope + plaque move as one unit) */}
       <button
         type="button"

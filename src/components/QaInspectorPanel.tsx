@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   formatBpsPercent,
+  resolveProgressFull,
   type ApiTrafficLog,
   type HomeStateResponse,
 } from '../types/prd';
@@ -62,6 +63,8 @@ export const QaInspectorPanel: React.FC<QaInspectorPanelProps> = ({
 }) => {
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
   const activeLog = apiLogs.find((l) => l.id === selectedLogId) || apiLogs[0] || null;
+  const progressFull = resolveProgressFull(home?.progressFull);
+  const nearFullProgress = progressFull - 1;
 
   return (
     <aside className="bg-white rounded-3xl border border-[#ECE0DD] shadow-[0_12px_36px_-22px_rgba(31,22,24,0.18)] p-5 space-y-5">
@@ -72,7 +75,7 @@ export const QaInspectorPanel: React.FC<QaInspectorPanelProps> = ({
             《天天520》核心验收控制台
           </h2>
           <p className="text-xs text-[#7A686C] mt-1">
-            聚焦验证主链路：三关必做门禁、每日 00:00 全量重置、万分比整型精度、防篡改倒计时与加速助力。
+            聚焦验证主链路：三关必做门禁、每日 00:00 全量重置、金币整型进度精度、防篡改倒计时与加速助力。
           </p>
         </div>
         {onCloseMobile && (
@@ -97,9 +100,9 @@ export const QaInspectorPanel: React.FC<QaInspectorPanelProps> = ({
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#877276]">整型进度 (万分比)</p>
+            <p className="text-[11px] text-[#877276]">整型进度 (金币)</p>
             <p className="text-sm font-bold font-mono tabular-nums text-[#1F1618] mt-0.5">
-              {home.progress} ({formatBpsPercent(home.progress)})
+              {home.progress}/{progressFull} ({formatBpsPercent(home.progress, progressFull)})
             </p>
           </div>
           <div>
@@ -115,15 +118,23 @@ export const QaInspectorPanel: React.FC<QaInspectorPanelProps> = ({
       <div className="space-y-4">
         {/* 1. Precision boundary presets */}
         <div>
-          <p className="text-sm font-bold text-[#1F1618]">1. 万分比精度边界预设（禁 Float）</p>
-          <p className="text-xs text-[#7A686C] mb-2">验证 9999 (99.99%) 严禁提现，严格 10000 解锁</p>
+          <p className="text-sm font-bold text-[#1F1618]">
+            1. 金币进度边界预设（{progressFull} = 100%）
+          </p>
+          <p className="text-xs text-[#7A686C] mb-2">
+            验证 {nearFullProgress} ({formatBpsPercent(nearFullProgress, progressFull)}) 严禁提现，严格{' '}
+            {progressFull} 解锁
+          </p>
           <div className="flex flex-wrap gap-2">
             {[
               { label: '0% (0)', bps: 0 },
-              { label: '65.00%', bps: 6500 },
-              { label: '84.50% (默认)', bps: 8450 },
-              { label: '99.99% (9999 边界)', bps: 9999 },
-              { label: '100.00% (任务三完成)', bps: 10000 },
+              { label: '65.00%', bps: Math.round(progressFull * 0.65) },
+              { label: '84.50% (默认)', bps: Math.round(progressFull * 0.845) },
+              {
+                label: `${formatBpsPercent(nearFullProgress, progressFull)} (${nearFullProgress} 边界)`,
+                bps: nearFullProgress,
+              },
+              { label: '100.00% (任务三完成)', bps: progressFull },
             ].map((preset) => (
               <button
                 key={preset.bps}
@@ -364,7 +375,7 @@ export const QaInspectorPanel: React.FC<QaInspectorPanelProps> = ({
       <div className="pt-2 border-t border-[#F1E7E4] space-y-1.5 text-xs text-[#594A4D]">
         <p className="font-bold text-[#1F1618] mb-2">6 项核心业务验收清单</p>
         {[
-          '9999（99.99%）禁提现，仅 10000 解锁',
+          `${nearFullProgress}（${formatBpsPercent(nearFullProgress, progressFull)}）禁提现，仅 ${progressFull} 解锁`,
           'IN_PROGRESS 跨天 00:00 保留进度',
           '提现后当日锁定，次日 00:00 重置新一轮',
           '单好友每日助力 10 次上限精确拦截',

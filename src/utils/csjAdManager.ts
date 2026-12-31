@@ -198,6 +198,7 @@ export const preloadRewardVideoAd = async (): Promise<void> => {
 const trySingleAdSlot = async (slotId: string): Promise<{ ecpm: number; slotId: string } | null> => {
   return new Promise((resolve, reject) => {
     let isResolved = false;
+    let sawInvalidReward = false;
     let extremeTimeoutId: ReturnType<typeof setTimeout> | null = null;
     const listenerHandles: PluginListenerHandle[] = [];
 
@@ -237,8 +238,13 @@ const trySingleAdSlot = async (slotId: string): Promise<{ ecpm: number; slotId: 
       }
     }, 5 * 60 * 1000);
 
-    const onRewardVerify = (result: { ecpm?: number }) => {
+    const onRewardVerify = (result: { ecpm?: number; rewardVerify?: boolean }) => {
       if (isResolved) return;
+      if (result?.rewardVerify !== true) {
+        sawInvalidReward = true;
+        console.log(`⚠️ 广告位 ${slotId} 奖励回调无效(rewardVerify=${String(result?.rewardVerify)})，等待有效回调...`);
+        return;
+      }
       const ecpm = result?.ecpm || lastEcpm || 0;
       resolveOnce({ ecpm, slotId });
     };
@@ -257,8 +263,8 @@ const trySingleAdSlot = async (slotId: string): Promise<{ ecpm: number; slotId: 
       console.log('⏳ 广告关闭，等待奖励回调...');
       setTimeout(() => {
         if (!isResolved) {
-          console.log('❌ 广告关闭后5秒未收到奖励回调，用户中途返回');
-          rejectWithError(new Error('用户中途返回'));
+          console.log(`❌ 广告关闭后5秒未收到有效奖励回调，sawInvalidReward=${sawInvalidReward}`);
+          rejectWithError(new Error(sawInvalidReward ? '未获得有效奖励' : '用户中途返回'));
         }
       }, 5000);
     };

@@ -1569,3 +1569,13 @@
 .native-android-safe-top {
   padding-top: max(env(safe-area-inset-top), 36px);
 }
+
+/* 红包页 Hero 内部留白：让红色渐变背景延伸进状态栏，避免顶部出现空白断层 */
+.native-android-hero-safe-top {
+  padding-top: max(env(safe-area-inset-top), 36px);
+}
+
+/* Android 原生端底部手势条避让：仅略微抬高底部导航，避免压住系统虚拟横线 */
+.native-android-bottom-safe {
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}

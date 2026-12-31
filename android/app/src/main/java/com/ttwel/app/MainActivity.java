@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(JPushBridgePlugin.class);
         registerPlugin(CsjAdPlugin.class);
         registerPlugin(WeChatAuthPlugin.class);
+        registerPlugin(TTSPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

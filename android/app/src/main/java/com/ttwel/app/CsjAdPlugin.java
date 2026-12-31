@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -211,6 +213,9 @@ public class CsjAdPlugin extends Plugin {
                     pendingShowCall = null;
                 }
                 
+                mLastAdRealEcpm = 0.0;
+                mHitSlotId = "";
+                mSdkName = "";
                 mRewardVideoAd = null;
             }
             
@@ -225,11 +230,32 @@ public class CsjAdPlugin extends Plugin {
             
             @Override
             public void onRewardVerify(boolean rewardVerify, int rewardAmount, String rewardName, int errorCode, String errorMsg) {
+                sendDebugLog("REWARD", "onRewardVerify verify=" + rewardVerify + ", amount=" + rewardAmount
+                        + ", name=" + rewardName + ", errorCode=" + errorCode + ", errorMsg=" + errorMsg);
+                if (rewardVerify) {
+                    JSObject result = new JSObject();
+                    result.put("rewardVerify", true);
+                    result.put("rewardAmount", rewardAmount);
+                    result.put("rewardName", rewardName != null ? rewardName : "金币");
+                    result.put("ecpm", mLastAdRealEcpm);
+                    result.put("slotId", mHitSlotId);
+                    result.put("adn", mSdkName);
+                    notifyListeners("onRewardVerify", result);
+                    if (pendingShowCall != null) {
+                        pendingShowCall.resolve(result);
+                        pendingShowCall = null;
+                    }
+                }
             }
             
             @Override
             public void onRewardArrived(boolean isRewardValid, int rewardType, Bundle extraInfo) {
                 sendDebugLog("REWARD", "获得奖励: isRewardValid=" + isRewardValid + ", ECPM=" + mLastAdRealEcpm);
+                if (extraInfo != null) {
+                    for (String key : extraInfo.keySet()) {
+                        sendDebugLog("REWARD", "extraInfo." + key + "=" + extraInfo.get(key));
+                    }
+                }
                 
                 JSObject result = new JSObject();
                 result.put("rewardVerify", isRewardValid);
@@ -245,14 +271,10 @@ public class CsjAdPlugin extends Plugin {
                 
                 notifyListeners("onRewardVerify", result);
                 
-                if (pendingShowCall != null) {
+                if (isRewardValid && pendingShowCall != null) {
                     pendingShowCall.resolve(result);
                     pendingShowCall = null;
                 }
-                
-                mLastAdRealEcpm = 0.0;
-                mHitSlotId = "";
-                mSdkName = "";
             }
             
             @Override
@@ -592,11 +614,29 @@ public class CsjAdPlugin extends Plugin {
 
     private void setupMallRewardListener(TTRewardVideoAd ad, PluginCall call) {
         final boolean[] resolved = {false};
+        final boolean[] closed = {false};
         final long[] showAt = {0L};
+        final long[] durationMs = {0L};
         final boolean[] rewardValid = {false};
         final int[] rewardType = {0};
         final int[] rewardAmount = {0};
         final String[] rewardName = {"金币"};
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final Runnable resolveTask = new Runnable() {
+            @Override public void run() {
+                if (resolved[0]) return;
+                resolved[0] = true;
+                JSObject r = new JSObject();
+                r.put("closed", true);
+                r.put("rewardVerify", rewardValid[0]);
+                r.put("rewardType", rewardType[0]);
+                r.put("rewardAmount", rewardAmount[0]);
+                r.put("rewardName", rewardName[0]);
+                r.put("durationMs", durationMs[0]);
+                call.resolve(r);
+                mMallRewardAd = null;
+            }
+        };
         ad.setRewardAdInteractionListener(new TTRewardVideoAd.RewardAdInteractionListener() {
             @Override public void onAdShow() {
                 showAt[0] = System.currentTimeMillis();
@@ -608,21 +648,17 @@ public class CsjAdPlugin extends Plugin {
                 notifyListeners("onMallClick", new JSObject());
             }
             @Override public void onAdClose() {
-                long durationMs = showAt[0] > 0 ? (System.currentTimeMillis() - showAt[0]) : 0L;
-                sendDebugLog("MALL_REWARD", "广告关闭 durationMs=" + durationMs);
+                durationMs[0] = showAt[0] > 0 ? (System.currentTimeMillis() - showAt[0]) : 0L;
+                closed[0] = true;
+                sendDebugLog("MALL_REWARD", "广告关闭 durationMs=" + durationMs[0]);
                 notifyListeners("onMallClose", new JSObject());
-                if (!resolved[0]) {
-                    JSObject r = new JSObject();
-                    r.put("closed", true);
-                    r.put("rewardVerify", rewardValid[0]);
-                    r.put("rewardType", rewardType[0]);
-                    r.put("rewardAmount", rewardAmount[0]);
-                    r.put("rewardName", rewardName[0]);
-                    r.put("durationMs", durationMs);
-                    call.resolve(r);
-                    resolved[0] = true;
+                if (rewardValid[0]) {
+                    handler.post(resolveTask);
+                } else {
+                    // GroMore 奖励回调（含服务端验证结果）可能在 onAdClose 之后才到达，等待最多 5 秒
+                    sendDebugLog("MALL_REWARD", "等待奖励回调（最多5秒）");
+                    handler.postDelayed(resolveTask, 5000);
                 }
-                mMallRewardAd = null;
             }
             @Override public void onVideoComplete() {}
             @Override public void onVideoError() {
@@ -637,15 +673,24 @@ public class CsjAdPlugin extends Plugin {
                     if (rewardNameVal != null && !rewardNameVal.isEmpty()) {
                         rewardName[0] = rewardNameVal;
                     }
+                    if (closed[0]) {
+                        handler.removeCallbacks(resolveTask);
+                        handler.post(resolveTask);
+                    }
                 }
             }
             @Override public void onRewardArrived(boolean isRewardValid, int rewardTypeVal, Bundle extraInfo) {
                 int amount = extraInfo != null ? extraInfo.getInt("reward_amount", 0) : 0;
-                rewardValid[0] = isRewardValid;
-                rewardType[0] = rewardTypeVal;
-                rewardAmount[0] = amount;
-                if (extraInfo != null) {
-                    rewardName[0] = extraInfo.getString("reward_name", "金币");
+                if (isRewardValid) {
+                    rewardValid[0] = true;
+                    rewardType[0] = rewardTypeVal;
+                    rewardAmount[0] = amount;
+                    if (extraInfo != null) {
+                        String name = extraInfo.getString("reward_name", "");
+                        if (name != null && !name.isEmpty()) {
+                            rewardName[0] = name;
+                        }
+                    }
                 }
                 sendDebugLog("MALL_REWARD", "奖励到达 valid=" + isRewardValid + ", type=" + rewardTypeVal + ", amount=" + amount);
                 if (extraInfo != null) {
@@ -661,6 +706,10 @@ public class CsjAdPlugin extends Plugin {
                     r.put("rewardName", extraInfo.getString("reward_name", "金币"));
                 }
                 notifyListeners("onMallReward", r);
+                if (closed[0] && isRewardValid) {
+                    handler.removeCallbacks(resolveTask);
+                    handler.post(resolveTask);
+                }
             }
             @Override public void onSkippedVideo() {}
         });

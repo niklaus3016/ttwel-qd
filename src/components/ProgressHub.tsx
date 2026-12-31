@@ -8,15 +8,18 @@ import {
   formatBpsPercent,
   formatCountdown,
   formatRemainingBps,
+  resolveProgressFull,
   type HomeStateResponse,
   type TaskStatus,
 } from '../types/prd';
 import { APP_ICON_520 } from '../utils/assets';
+import { isNativeAndroid } from '../utils/nativeBridge';
 
 interface ProgressHubProps {
   roundNo: number;
   taskStatus: TaskStatus;
-  progress: number; // STRICT integer 0..10000
+  progress: number; // integer progress units, 0..progressFull (5200 = 100%)
+  progressFull?: number;
   dailyTasks: HomeStateResponse['dailyTasks'];
   lockExpireAt: number;
   calibratedNow: number;
@@ -312,9 +315,11 @@ const TaskDoneIcon: React.FC = () => {
 export const ProgressHub: React.FC<ProgressHubProps> = ({
   taskStatus,
   progress,
+  progressFull,
   dailyTasks,
   lockExpireAt,
   calibratedNow,
+  adHintText,
   todayWatchedCount,
   isWatchingAd,
   isMallLoading = false,
@@ -328,12 +333,14 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
   onSetReminder,
   reminderSet,
 }) => {
+  const fullProgress = resolveProgressFull(progressFull);
+  const trimmedAdHint = adHintText?.trim();
   const [displayBps, setDisplayBps] = useState(progress);
   const prevBpsRef = useRef(progress);
 
   useEffect(() => {
     const startVal = prevBpsRef.current;
-    const endVal = Math.max(0, Math.min(10000, Math.trunc(progress)));
+    const endVal = Math.max(0, Math.min(fullProgress, Math.trunc(progress)));
     if (startVal === endVal) {
       setDisplayBps(endVal);
       return;
@@ -357,11 +364,11 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [progress]);
+  }, [progress, fullProgress]);
 
   const isReady = taskStatus === 'READY_WITHDRAW' && dailyTasks.allCompleted;
   const isLocked = taskStatus === 'LOCKED_TODAY';
-  const fillPercent = Math.max(0, Math.min(100, displayBps / 100));
+  const fillPercent = Math.max(0, Math.min(100, (displayBps / fullProgress) * 100));
   const countdownText = isLocked ? formatCountdown(lockExpireAt - calibratedNow) : '00:00:00';
   const mallDone = dailyTasks.mallBrowse.completed;
   const inviteDone = dailyTasks.validInvite.completed;
@@ -387,6 +394,8 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
       {/* 1. Full-Bleed Atmospheric Hero Stage extending seamlessly from y=0 */}
       <section
         className={`relative pt-3 pb-0 overflow-hidden transition-colors ${
+          isNativeAndroid() ? 'native-android-hero-safe-top' : ''
+        } ${
           isReady
             ? 'rp-stage-gold'
             : isLocked
@@ -967,7 +976,9 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                   <p className="text-[11.5px] text-[#8E7A7E] leading-snug mt-0.5 tabular-nums truncate">
                     {isLocked || adDone
                       ? '能量已攒满 100.00%'
-                      : `今日已看 ${todayWatchedCount} 次 · 单次最高 +10%`}
+                      : trimmedAdHint
+                        ? `今日已看 ${todayWatchedCount} 次 · ${trimmedAdHint}`
+                        : `今日已看 ${todayWatchedCount} 次`}
                   </p>
                 </div>
               </div>
@@ -995,7 +1006,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                 <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
                   <span className="text-[11.5px] font-medium text-[#8E7A7E]">已完成</span>
                   <span className="text-[15.5px] font-extrabold tabular-nums leading-none tracking-[-0.02em] text-[#059669]">
-                    {isLocked ? '100.00%' : adDone ? '100.00%' : formatBpsPercent(displayBps)}
+                    {isLocked ? '100.00%' : adDone ? '100.00%' : formatBpsPercent(displayBps, fullProgress)}
                   </span>
                 </span>
 
@@ -1012,7 +1023,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                         <>
                           <span className="text-[11.5px] font-medium text-[#8E7A7E]">还差</span>
                           <span className="text-[15.5px] font-extrabold tabular-nums leading-none tracking-[-0.02em] text-[#D81B45]">
-                            {formatRemainingBps(progress)}
+                            {formatRemainingBps(progress, fullProgress)}
                           </span>
                         </>
                       )}
@@ -1031,7 +1042,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                   }`}
                   role="progressbar"
                   aria-valuemin={0}
-                  aria-valuemax={10000}
+                  aria-valuemax={fullProgress}
                   aria-valuenow={progress}
                   aria-label="任务三看广告进度"
                 >

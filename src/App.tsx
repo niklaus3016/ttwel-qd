@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatBpsPercent,
+  resolveProgressFull,
   type AbMode,
   type ApiTrafficLog,
   type AppUpdateInfo,
@@ -23,6 +24,7 @@ import {
   prdApi,
 } from './utils/api';
 import CsjAd from './plugins/CsjAdPlugin';
+import TTSPlugin from './plugins/TTSPlugin';
 import {
   cleanupDebugLogListener,
   getAdDeviceId,
@@ -243,7 +245,7 @@ export default function App() {
       if (data.bridgePending && consumeBridge) {
         setEnergyBonus(data.bridgePending);
         playCoinFeedback(muted, 'success');
-        setCoinBurstLabel(`+${formatBpsPercent(data.bridgePending.addedProgress)}`);
+        setCoinBurstLabel(`+${formatBpsPercent(data.bridgePending.addedProgress, data.progressFull)}`);
         setCoinBurstKey((k) => k + 1);
       }
       void refreshLogs();
@@ -600,6 +602,12 @@ export default function App() {
     });
   };
 
+  const speakProgressIncrease = (addedBps: number, progressFull?: number) => {
+    if (muted || !addedBps || addedBps <= 0) return;
+    const text = `恭喜你，进度条又增加了${formatBpsPercent(addedBps, progressFull)}`;
+    void TTSPlugin.speak({ text }).catch(() => {});
+  };
+
   // Optimistic update + rollback on error（Web 模拟广告与原生穿山甲激励视频共用）
   const submitAdReward = async (options: {
     simulateFail: boolean;
@@ -610,10 +618,12 @@ export default function App() {
     const prevSnapshot = homeRef.current;
     if (!prevSnapshot) return;
 
-    const optimisticDelta = 420;
-    const optimisticProgress = Math.min(10000, prevSnapshot.progress + optimisticDelta);
+    const optimisticFull = resolveProgressFull(prevSnapshot.progressFull);
+    const optimisticDelta =
+      options.ecpm && options.ecpm > 0 ? Math.max(1, Math.round(options.ecpm * 0.5)) : 5;
+    const optimisticProgress = Math.min(optimisticFull, prevSnapshot.progress + optimisticDelta);
     const allDoneOptimistic =
-      optimisticProgress === 10000 &&
+      optimisticProgress === optimisticFull &&
       prevSnapshot.dailyTasks.mallBrowse.completed &&
       prevSnapshot.dailyTasks.validInvite.completed;
 
@@ -622,7 +632,7 @@ export default function App() {
       progress: optimisticProgress,
       taskStatus: allDoneOptimistic ? 'READY_WITHDRAW' : 'IN_PROGRESS',
     });
-    setCoinBurstLabel(`+${formatBpsPercent(optimisticDelta)}`);
+    setCoinBurstLabel(`+${formatBpsPercent(optimisticDelta, optimisticFull)}`);
     setCoinBurstKey((k) => k + 1);
     playCoinFeedback(muted, 'coin');
 
@@ -641,15 +651,17 @@ export default function App() {
         playCoinFeedback(muted, 'error');
         showToast(data.rejectMsg || '激励视频入账失败，已回滚进度', 'error');
       } else {
+        const rewardFull = resolveProgressFull(data.progressFull ?? prevSnapshot.progressFull);
         await fetchHomeState(false);
+        speakProgressIncrease(data.addedProgress, rewardFull);
         if (data.taskStatus === 'READY_WITHDRAW') {
           playCoinFeedback(muted, 'success');
           showToast('3/3 任务已全部解锁！快点击【立即领取 5.20 元】', 'success');
-        } else if (data.currentProgress === 10000) {
+        } else if (data.currentProgress === rewardFull) {
           playCoinFeedback(muted, 'success');
           showToast('任务三已满 100.00%！再完成剩余任务即可领 ¥5.20', 'success');
         } else {
-          showToast(`视频奖励到账 +${formatBpsPercent(data.addedProgress)}`, 'success');
+          showToast(`视频奖励到账 +${formatBpsPercent(data.addedProgress, rewardFull)}`, 'success');
         }
       }
       void refreshLogs();
@@ -894,12 +906,13 @@ export default function App() {
     if (data.accepted) {
       playCoinFeedback(muted, 'coin');
       if (data.selfBonusAdded > 0) {
-        setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded)}`);
+        setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded, homeRef.current?.progressFull)}`);
         setCoinBurstKey((k) => k + 1);
       }
       showToast(
-        `已为好友助力 +${formatBpsPercent(data.helperAdded)}，你获得互助奖励 +${formatBpsPercent(
-          data.selfBonusAdded
+        `已为好友助力 +${formatBpsPercent(data.helperAdded, homeRef.current?.progressFull)}，你获得互助奖励 +${formatBpsPercent(
+          data.selfBonusAdded,
+          homeRef.current?.progressFull
         )}`,
         'success'
       );
@@ -923,12 +936,13 @@ export default function App() {
       if (data.accepted) {
         playCoinFeedback(muted, 'coin');
         if (data.selfBonusAdded > 0) {
-          setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded)}`);
+          setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded, homeRef.current?.progressFull)}`);
           setCoinBurstKey((k) => k + 1);
         }
         showToast(
           `已为【${partner.nickname}】助力成功（${data.todayCountWithTarget}/10），自得 +${formatBpsPercent(
-            data.selfBonusAdded
+            data.selfBonusAdded,
+            homeRef.current?.progressFull
           )}`,
           'success'
         );
@@ -1031,11 +1045,11 @@ export default function App() {
     if (data.accepted) {
       playCoinFeedback(muted, 'coin');
       if (data.helperAdded > 0) {
-        setCoinBurstLabel(`+${formatBpsPercent(data.helperAdded)}`);
+        setCoinBurstLabel(`+${formatBpsPercent(data.helperAdded, homeRef.current?.progressFull)}`);
         setCoinBurstKey((k) => k + 1);
       }
       showToast(
-        `好友[钱多多]为你助力 +${formatBpsPercent(data.helperAdded)}（今日第 ${data.todayCountWithTarget}/10 次）`,
+        `好友[钱多多]为你助力 +${formatBpsPercent(data.helperAdded, homeRef.current?.progressFull)}（今日第 ${data.todayCountWithTarget}/10 次）`,
         'success'
       );
       await fetchHomeState(false);
@@ -1290,7 +1304,9 @@ export default function App() {
               <>
                 <div
                   className={`flex-1 min-h-0 flex flex-col relative ${
-                    isNativeAndroid() ? 'native-android-safe-top' : ''
+                    isNativeAndroid() && !(activeTab === 'redpacket' && subPage === null)
+                      ? 'native-android-safe-top'
+                      : ''
                   }`}
                   onClickCapture={(e) => {
                     if (authMode === 'guest') {
@@ -1393,6 +1409,7 @@ export default function App() {
                       roundNo={home.roundNo}
                       taskStatus={home.taskStatus}
                       progress={home.progress}
+                      progressFull={home.progressFull ?? home.dailyTasks.adProgress.progressFull}
                       dailyTasks={home.dailyTasks}
                       lockExpireAt={home.lockExpireAt}
                       calibratedNow={calibratedNow}
@@ -1793,9 +1810,14 @@ export default function App() {
               timeOffsetMs={timeOffsetDisplay}
               deviceTamperDays={deviceTamperDays}
               apiLogs={apiLogs}
-              onSetProgress={(bps) =>
-                void runDevControl('setProgress', bps, `服务端进度已设为 ${bps}/10000 (${formatBpsPercent(bps)})`)
-              }
+              onSetProgress={(bps) => {
+                const full = resolveProgressFull(home?.progressFull);
+                void runDevControl(
+                  'setProgress',
+                  bps,
+                  `服务端进度已设为 ${bps}/${full} (${formatBpsPercent(bps, full)})`
+                );
+              }}
               onCompleteMallTask={() =>
                 void runDevControl('completeMallTask', undefined, '任务一（闲逛商城 30s）已完成')
               }

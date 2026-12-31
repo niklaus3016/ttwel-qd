@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { TaskStatus } from '../types/prd';
+import { isNativeAndroid } from '../utils/nativeBridge';
 import { PlatformTabIcon } from './PlatformLogos';
 
 export type MainTab = 'redpacket' | 'douyin' | 'taobao' | 'pinduoduo' | 'jd' | 'profile';
@@ -318,7 +319,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, taskStatus, onC
   return (
     <nav
       aria-label="主导航"
-      className="fixed bottom-0 left-0 right-0 z-30 lg:absolute lg:bottom-0 lg:left-0 lg:right-0 px-2.5 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none"
+      className={`fixed bottom-0 left-0 right-0 z-30 lg:absolute lg:bottom-0 lg:left-0 lg:right-0 px-2.5 pt-2 pb-[max(10px,env(safe-area-inset-bottom))] pointer-events-none select-none ${
+        isNativeAndroid() ? 'native-android-bottom-safe' : ''
+      }`}
     >
       <div className="flex items-center gap-2 pointer-events-auto">
         {/* Left Detached Liquid Glass Orb: 红包 (Ad-Union 5.20 Home) */}

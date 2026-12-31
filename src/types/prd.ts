@@ -72,7 +72,7 @@ export interface AssistSlot {
   nickname: string;
   avatarText: string;
   avatarColor: string;
-  addedProgress: number; // integer 0..10000 basis points
+  addedProgress: number; // integer progress units (5200 = 100%)
   timestamp: number;
 }
 
@@ -88,7 +88,7 @@ export interface AssistedPartner {
   avatarText: string;
   avatarColor: string;
   relationTag: string;
-  partnerProgress: number; // integer 0..10000
+  partnerProgress: number; // integer progress units (5200 = 100%)
   partnerStatus: TaskStatus;
   shareCode: string;
   todayHelpedByMe: number; // 0..10
@@ -201,7 +201,8 @@ export interface HomeStateResponse {
   abMode: AbMode;
   roundNo: number;
   taskStatus: TaskStatus;
-  progress: number; // STRICT integer 0..10000
+  progress: number; // integer progress units, 0..progressFull (5200 = 5.20元 = 100%)
+  progressFull?: number; // full progress value from backend, defaults to 5200
   targetAmount: string;
   lockExpireAt: number;
   dailyTasks: {
@@ -212,6 +213,7 @@ export interface HomeStateResponse {
     adProgress: {
       completed: boolean;
       progress: number;
+      progressFull?: number;
     };
     validInvite: DailyInviteTask;
   };
@@ -240,6 +242,7 @@ export interface AdRewardResponse {
   rejectMsg?: string;
   addedProgress: number;
   currentProgress: number;
+  progressFull?: number;
   taskStatus: TaskStatus;
   serverNow: number;
 }
@@ -366,16 +369,32 @@ export interface CpsReportResponse {
   platformBreakdown: CpsPlatformBreakdown[];
 }
 
-export const formatBpsPercent = (bps: number): string => {
-  const safe = Math.max(0, Math.min(10000, Math.trunc(bps)));
-  const intPart = Math.floor(safe / 100);
-  const fracPart = String(safe % 100).padStart(2, '0');
+export const DEFAULT_PROGRESS_FULL = 5200;
+
+export const resolveProgressFull = (progressFull?: number): number => {
+  const value = Number(progressFull);
+  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : DEFAULT_PROGRESS_FULL;
+};
+
+export const formatBpsPercent = (
+  bps: number,
+  progressFull: number = DEFAULT_PROGRESS_FULL
+): string => {
+  const full = resolveProgressFull(progressFull);
+  const safe = Math.max(0, Math.min(full, Math.trunc(bps)));
+  const hundredths = Math.round((safe / full) * 10000);
+  const intPart = Math.floor(hundredths / 100);
+  const fracPart = String(hundredths % 100).padStart(2, '0');
   return `${intPart}.${fracPart}%`;
 };
 
-export const formatRemainingBps = (bps: number): string => {
-  const remain = Math.max(0, 10000 - Math.trunc(bps));
-  return formatBpsPercent(remain);
+export const formatRemainingBps = (
+  bps: number,
+  progressFull: number = DEFAULT_PROGRESS_FULL
+): string => {
+  const full = resolveProgressFull(progressFull);
+  const remain = Math.max(0, full - Math.trunc(bps));
+  return formatBpsPercent(remain, full);
 };
 
 export const formatCountdown = (msRemaining: number): string => {
