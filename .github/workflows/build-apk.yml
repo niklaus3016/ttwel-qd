@@ -117,8 +117,9 @@ jobs:
 
       - name: Output APK SHA1 / SHA256 / MD5
         run: |
+          colon_upper() { tr '[:lower:]' '[:upper:]' | sed -E 's/(..)/\1:/g; s/:$//'; }
           {
-            echo "========== APK Checksums =========="
+            echo "========== APK File Checksums & Signature Verification =========="
             for item in "debug:android/app/build/outputs/apk/debug/app-debug.apk" \
                         "release:android/app/build/outputs/apk/release/app-release.apk"; do
               name="${item%%:*}"
@@ -126,19 +127,24 @@ jobs:
               echo ""
               echo "----- $name APK: $apk -----"
               ls -lh "$apk"
+              echo "APK file checksum (file hash, differs between debug/release builds):"
               echo -n "SHA1:   "; sha1sum "$apk" | awk '{print $1}'
               echo -n "SHA256: "; sha256sum "$apk" | awk '{print $1}'
               echo -n "MD5:    "; md5sum "$apk" | awk '{print $1}'
-              echo "APK signature certificate:"
+              echo "APK signing certificate (same for debug & release, must match certificate fingerprints above):"
               APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
               if [ -x "$APKSIGNER" ]; then
-                "$APKSIGNER" verify --print-certs "$apk" | grep -E "certificate (DN|MD5 digest|SHA-1 digest|SHA-256 digest):" || true
+                CERT_OUT=$("$APKSIGNER" verify --print-certs "$apk")
+                echo "DN:     $(echo "$CERT_OUT" | grep "certificate DN:" | sed 's/.*certificate DN: //')"
+                echo "SHA1:   $(echo "$CERT_OUT" | grep "certificate SHA-1 digest:" | awk '{print $NF}' | colon_upper)"
+                echo "SHA256: $(echo "$CERT_OUT" | grep "certificate SHA-256 digest:" | awk '{print $NF}' | colon_upper)"
+                echo "MD5:    $(echo "$CERT_OUT" | grep "certificate MD5 digest:" | awk '{print $NF}')"
               else
                 keytool -printcert -jarfile "$apk" | grep -E "MD5:|SHA1:|SHA256:" | head -3 || true
               fi
             done
             echo ""
-            echo "==================================="
+            echo "================================================================"
           } | tee -a apk-checksums.txt
 
       - name: Upload Debug APK
