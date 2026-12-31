@@ -137,7 +137,7 @@ export default function App() {
   const [cpsOrderInitScope, setCpsOrderInitScope] = useState<CpsOrderScope>('self');
   const [cpsOrderInitStatus, setCpsOrderInitStatus] = useState<CpsOrderStatus | 'all'>('all');
   const appScrollRef = useRef<HTMLDivElement | null>(null);
-  const [clipboardRegex, setClipboardRegex] = useState('520#[A-Za-z0-9]{8,16}#');
+  const [clipboardRegex, setClipboardRegex] = useState('\\b[1-9]\\d{5}\\b');
   const [home, setHome] = useState<HomeStateResponse | null>(null);
   const homeRef = useRef<HomeStateResponse | null>(null);
   homeRef.current = home;
@@ -839,13 +839,13 @@ export default function App() {
   };
 
   const handleSimulateClipboardPaste = () => {
-    const sampleText = '好友发来口令：520#XIA2002AB# 快帮我点一下！';
+    const sampleText = '好友发来口令：123456 快帮我点一下！';
     try {
       const rx = new RegExp(clipboardRegex);
       const match = sampleText.match(rx);
-      setDetectedCode(match?.[0] || '520#XIA2002AB#');
+      setDetectedCode(match?.[0] || '123456');
     } catch {
-      setDetectedCode('520#XIA2002AB#');
+      setDetectedCode('123456');
     }
   };
 

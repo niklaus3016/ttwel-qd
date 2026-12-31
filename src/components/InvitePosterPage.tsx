@@ -475,7 +475,7 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
   };
 
   const handleShareWechat = () => {
-    const shareLink = `https://s.tt520.app/i/${shareCode.replace(/#/g, '')}`;
+    const shareLink = `https://s.tt520.app/i/${shareCode}`;
     void copyTextWithFallback(
       `天天520 领现金，打开浏览器扫码下载加入：${shareLink}`
     );

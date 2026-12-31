@@ -218,11 +218,6 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
                 <h1 className="text-[18px] font-black text-[#1C1417] tracking-tight truncate leading-tight">
                   {isGuest ? '游客用户' : MY_WECHAT_PROFILE.nickname}
                 </h1>
-                {!isGuest && (
-                  <span className="text-[11px] font-mono tabular-nums text-[#9B858B] whitespace-nowrap shrink-0">
-                    ID {MY_WECHAT_PROFILE.uid || '--'}
-                  </span>
-                )}
               </div>
 
               {isGuest ? (
@@ -232,7 +227,7 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
               ) : (
                 <div className="mt-1 flex items-center gap-1.5 text-[11.5px] text-[#7D6A6F]">
                   <span className="truncate font-mono tabular-nums">
-                    口令 {shareCode}
+                    ID {MY_WECHAT_PROFILE.uid || shareCode || '--'}
                   </span>
                   <span aria-hidden="true" className="text-[#C8B8BC]">
                     ·

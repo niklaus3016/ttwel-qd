@@ -30,15 +30,9 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Configure API base URL
-        env:
-          API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |
-          BASE_URL="$API_BASE_URL"
-          if [ -z "$BASE_URL" ]; then
-            BASE_URL="https://124838286b226953-120-27-157-147.serveousercontent.com"
-          fi
-          echo "VITE_API_BASE_URL=$BASE_URL" > .env
-          echo "Configured VITE_API_BASE_URL (length ${#BASE_URL})"
+          echo "VITE_API_BASE_URL=https://hrwrrilglrpi.sealoshzh.site" > .env
+          echo "Configured production VITE_API_BASE_URL"
 
       - name: Build web assets
         run: npm run build
