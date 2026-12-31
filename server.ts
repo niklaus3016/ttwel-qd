@@ -718,7 +718,10 @@ async function startServer() {
 
   // 联调期：本地 Web 预览把 /api 同源代理到后端（浏览器无法直接解析内网域名）
   // 原生 APK 构建不经过本代理，直接使用 .env 的 VITE_API_BASE_URL
-  const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET || process.env.DEV_PROXY_TARGET || '';
+  const devProxyTarget =
+    process.env.VITE_DEV_PROXY_TARGET ||
+    process.env.DEV_PROXY_TARGET ||
+    'https://hrwrrilglrpi.sealoshzh.site';
   if (devProxyTarget) {
     try {
       const target = new URL(devProxyTarget);

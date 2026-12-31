@@ -6,7 +6,7 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const proxyTarget = env.VITE_DEV_PROXY_TARGET || 'http://ttwel-hd.ns-tlwyfho9:3001';
+  const proxyTarget = env.VITE_DEV_PROXY_TARGET || 'https://hrwrrilglrpi.sealoshzh.site';
   return {
     plugins: [
       react(),

@@ -221,6 +221,15 @@ export default function App() {
   const fetchHomeState = useCallback(
     async (consumeBridge = false) => {
       const { data } = await prdApi.getHomeState(consumeBridge);
+      if (
+        !data ||
+        typeof data.serverNow !== 'number' ||
+        typeof data.taskStatus !== 'string' ||
+        !data.myAssist ||
+        !Array.isArray(data.assistedPartners)
+      ) {
+        throw new Error('INVALID_HOME_STATE');
+      }
       syncServerClock(data.serverNow);
       setHome(data);
       if (data.bridgePending && consumeBridge) {
@@ -306,6 +315,9 @@ export default function App() {
           attempt === 1 ? minSplash : Promise.resolve(),
         ]);
         if (!isActive()) return;
+        if (!cfg || typeof cfg.serverNow !== 'number' || typeof cfg.clipboardRegex !== 'string') {
+          throw new Error('INVALID_APP_CONFIG');
+        }
         syncServerClock(cfg.serverNow);
         setClipboardRegex(cfg.clipboardRegex);
         await fetchHomeState(false);
