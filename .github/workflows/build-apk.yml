@@ -129,8 +129,13 @@ jobs:
               echo -n "SHA1:   "; sha1sum "$apk" | awk '{print $1}'
               echo -n "SHA256: "; sha256sum "$apk" | awk '{print $1}'
               echo -n "MD5:    "; md5sum "$apk" | awk '{print $1}'
-              echo "APK certificate:"
-              keytool -printcert -jarfile "$apk" | grep -E "MD5:|SHA1:|SHA256:" | head -3 || true
+              echo "APK signature certificate:"
+              APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+              if [ -x "$APKSIGNER" ]; then
+                "$APKSIGNER" verify --print-certs "$apk" | grep -E "certificate (DN|MD5 digest|SHA-1 digest|SHA-256 digest):" || true
+              else
+                keytool -printcert -jarfile "$apk" | grep -E "MD5:|SHA1:|SHA256:" | head -3 || true
+              fi
             done
             echo ""
             echo "==================================="
