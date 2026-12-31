@@ -151,10 +151,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, inviteCode
     window.setTimeout(() => setShakeAgree(false), 380);
   };
 
+  const startNativeWeChatLogin = async () => {
+    if (authorizing) return;
+    setAuthorizing(true);
+    setAuthError(null);
+    try {
+      // Android 原生端：直接拉起微信客户端授权 -> 后端用 code 换 token 与用户信息
+      const user = await performWeChatLogin(inviteCode);
+      setAuthorizing(false);
+      onLoginSuccess('wechat', user);
+    } catch (err) {
+      setAuthorizing(false);
+      setAuthError(err instanceof Error ? err.message : '微信登录失败，请重试');
+    }
+  };
+
   const proceedAuth = (mode: AuthMode) => {
     if (mode === 'wechat') {
       setAuthError(null);
-      setShowWeChatAuthSheet(true);
+      if (isNativeAndroid()) {
+        // 原生端直接拉起微信，不再展示模拟授权弹窗
+        void startNativeWeChatLogin();
+      } else {
+        // Web 预览无微信客户端：展示模拟授权面板
+        setShowWeChatAuthSheet(true);
+      }
     } else {
       onLoginSuccess('guest');
     }
@@ -172,22 +193,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, inviteCode
 
   const handleConfirmWeChatAuth = async () => {
     if (authorizing) return;
+    if (isNativeAndroid()) {
+      await startNativeWeChatLogin();
+      return;
+    }
     setAuthorizing(true);
     setAuthError(null);
     try {
-      if (isNativeAndroid()) {
-        // Android 原生端：真实微信授权 -> 后端用 code 换 token 与用户信息
-        const user = await performWeChatLogin(inviteCode);
-        setAuthorizing(false);
-        setShowWeChatAuthSheet(false);
-        onLoginSuccess('wechat', user);
-      } else {
-        // Web 预览无微信客户端：向后端 mock 登录换取 token；后端不可用时回退演示登录
-        const user = await performWebPreviewLogin(inviteCode);
-        setAuthorizing(false);
-        setShowWeChatAuthSheet(false);
-        onLoginSuccess('wechat', user ?? undefined);
-      }
+      // Web 预览无微信客户端：向后端 mock 登录换取 token；后端不可用时回退演示登录
+      const user = await performWebPreviewLogin(inviteCode);
+      setAuthorizing(false);
+      setShowWeChatAuthSheet(false);
+      onLoginSuccess('wechat', user ?? undefined);
     } catch (err) {
       setAuthorizing(false);
       setAuthError(err instanceof Error ? err.message : '微信登录失败，请重试');
@@ -289,12 +306,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, inviteCode
           {/* Primary CTA: WeChat One-Tap SDK Login */}
           <button
             type="button"
+            disabled={authorizing}
             onClick={() => handleSelectMode('wechat')}
-            className="rp-wechat-btn w-full h-[50px] rounded-full text-white text-[15.5px] font-bold tracking-[0.04em] flex items-center justify-center gap-2 cursor-pointer"
+            className="rp-wechat-btn w-full h-[50px] rounded-full text-white text-[15.5px] font-bold tracking-[0.04em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-80"
           >
-            <WeChatLogoIcon className="w-[21px] h-[21px] shrink-0" />
-            <span>微信一键登录</span>
+            {authorizing ? (
+              <>
+                <RefreshCw className="w-[19px] h-[19px] shrink-0 animate-spin" />
+                <span>正在拉起微信...</span>
+              </>
+            ) : (
+              <>
+                <WeChatLogoIcon className="w-[21px] h-[21px] shrink-0" />
+                <span>微信一键登录</span>
+              </>
+            )}
           </button>
+
+          {authError && !showWeChatAuthSheet && (
+            <p
+              role="alert"
+              className="rounded-xl bg-[#FFF1F2] border border-[#FFD9DE] px-3 py-2 text-[12px] leading-relaxed text-[#D41D48] text-center"
+            >
+              {authError}
+            </p>
+          )}
 
           {/* Secondary CTA: Guest Preview Mode */}
           <button
@@ -600,6 +636,15 @@ export const GuestWeChatLoginModal: React.FC<{
     }
   };
 
+  const handleClickWeChatButton = () => {
+    if (isNativeAndroid()) {
+      // 原生端直接拉起微信，不再展示模拟授权面板
+      void handleConfirmWeChat();
+    } else {
+      setStep('wechatSheet');
+    }
+  };
+
   if (step === 'wechatSheet') {
     return (
       <WeChatAuthSheet
@@ -655,13 +700,32 @@ export const GuestWeChatLoginModal: React.FC<{
           游客模式下仅支持浏览页面，微信一键登录后即可开启每日领 5.20 元红包与好友互助。
         </p>
 
+        {authError && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl bg-[#FFF1F2] border border-[#FFD9DE] px-3 py-2 text-[12px] leading-relaxed text-[#D41D48] text-center"
+          >
+            {authError}
+          </p>
+        )}
+
         <button
           type="button"
-          onClick={() => setStep('wechatSheet')}
-          className="mt-5 rp-wechat-btn w-full h-[46px] rounded-full text-white text-[14.5px] font-bold tracking-[0.03em] flex items-center justify-center gap-2 cursor-pointer"
+          disabled={authorizing}
+          onClick={handleClickWeChatButton}
+          className="mt-5 rp-wechat-btn w-full h-[46px] rounded-full text-white text-[14.5px] font-bold tracking-[0.03em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-80"
         >
-          <WeChatLogoIcon className="w-[19px] h-[19px] shrink-0" />
-          <span>微信一键登录</span>
+          {authorizing ? (
+            <>
+              <RefreshCw className="w-[17px] h-[17px] shrink-0 animate-spin" />
+              <span>正在拉起微信...</span>
+            </>
+          ) : (
+            <>
+              <WeChatLogoIcon className="w-[19px] h-[19px] shrink-0" />
+              <span>微信一键登录</span>
+            </>
+          )}
         </button>
 
         <div className="mt-3 flex items-center justify-center gap-4 text-[12px] text-[#947E83]">
