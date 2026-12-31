@@ -6,6 +6,11 @@
 *.ap_
 *.aab
 
+# Keep bundled third-party SDK AARs required for compilation
+!app/libs/*.aar
+!app/libs/adn/*.aar
+!app/libs/adapter/*.aar
+
 # Files for the ART/Dalvik VM
 *.dex
 
