@@ -1,0 +1,36 @@
+# Dependencies / build outputs
+node_modules/
+dist/
+server.js
+*.log
+.DS_Store
+
+# Local env files (workflow generates .env at build time)
+.env
+.env.local
+.env.development
+.env.production
+!.env.example
+
+# Runtime demo data
+data/
+
+# Reference projects (third-party reference code, may contain credentials; not part of app source)
+houduan/
+csjceshi-new_main/
+
+# Unused AI Studio generated media (75MB, not referenced by app)
+public/assets/aistudio/
+
+# Android generated / build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/release.keystore
+android/keystore.properties
+*.apk
+*.aab
+*.jks
+*.keystore

@@ -1,0 +1,132 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace "com.ttwel.app"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.hxmj.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0.0"
+        multiDexEnabled true
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [
+            JPUSH_PKGNAME : applicationId,
+            JPUSH_APPKEY  : "YOUR_JPUSH_APPKEY", // 替换为极光后台创建的 AppKey
+            JPUSH_CHANNEL : "developer-default",
+            // 厂商通道按需补齐（华为/小米/OPPO/vivo/荣耀）
+            // XIAOMI_APPID  : "MI-xxx",
+            // XIAOMI_APPKEY : "MI-xxx",
+            // OPPO_APPKEY   : "OP-xxx",
+            // OPPO_APPID    : "OP-xxx",
+            // OPPO_APPSECRET: "OP-xxx",
+            // VIVO_APPKEY   : "xxx",
+            // VIVO_APPID    : "xxx",
+            // HONOR_APPID   : "xxx"
+        ]
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    // 可选正式签名：CI 通过 secrets 解码 android/app/release.keystore 后传入 -PKEYSTORE_PASSWORD/-PKEY_ALIAS
+    def releaseKeystoreFile = file('release.keystore')
+    def hasReleaseKeystore = releaseKeystoreFile.exists() && project.hasProperty('KEYSTORE_PASSWORD') && project.hasProperty('KEY_ALIAS')
+    signingConfigs {
+        release {
+            storeFile releaseKeystoreFile
+            storePassword project.findProperty('KEYSTORE_PASSWORD') ?: ''
+            keyAlias project.findProperty('KEY_ALIAS') ?: ''
+            keyPassword project.findProperty('KEY_PASSWORD') ?: (project.findProperty('KEYSTORE_PASSWORD') ?: '')
+        }
+    }
+
+    buildTypes {
+        debug {
+            // 若提供正式签名（与微信开放平台登记一致），debug 包也使用该签名，便于真机微信登录
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+        release {
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs', './libs/adn', './libs/adapter'
+    }
+    maven { url 'https://artifact.bytedance.com/repository/AwemeOpenSDK' }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+
+    // === 穿山甲 GroMore 广告 SDK ===
+    implementation(name: 'open_ad_sdk', ext: 'aar')
+    implementation(name: 'tools-release', ext: 'aar')
+    implementation(name: 'LayoutManagerGroup', ext: 'aar')
+
+    // === 优量汇 SDK 与 GroMore Adapter ===
+    implementation(name: "GDTSDK.unionNormal.4.701.1571", ext: 'aar')
+    implementation(name: "mediation_gdt_adapter_4.701.1571.1", ext: 'aar')
+
+    implementation 'com.google.android.gms:play-services-ads-identifier:18.0.1'
+    implementation 'com.google.android.gms:play-services-appset:16.0.2'
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'com.squareup.okhttp3:okhttp:3.12.1'
+    implementation 'androidx.multidex:multidex:2.0.1'
+
+    // === 微信开放平台 SDK（微信一键登录） ===
+    implementation 'com.tencent.mm.opensdk:wechat-sdk-android:6.8.44'
+
+    // === 极光推送（JPush）核心 SDK（填入 JPUSH_APPKEY 后取消注释即可编译接入） ===
+    // implementation 'cn.jiguang.sdk:jpush:5.5.0'
+    // 厂商离线通道（按需取消注释，确保杀进程可收推送）：
+    // implementation 'cn.jiguang.sdk.plugin:huawei:5.5.0'
+    // implementation 'cn.jiguang.sdk.plugin:xiaomi:5.5.0'
+    // implementation 'cn.jiguang.sdk.plugin:oppo:5.5.0'
+    // implementation 'cn.jiguang.sdk.plugin:vivo:5.5.0'
+    // implementation 'cn.jiguang.sdk.plugin:honor:5.5.0'
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

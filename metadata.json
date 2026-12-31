@@ -1,0 +1,6 @@
+{
+  "name": "天天520",
+  "description": "《天天520》5.20万分比进度条、跨天保留、提现锁定、双向好友助力与新App矩阵联动体验应用（含AB面动态切换与PRD v1.0验收台）。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

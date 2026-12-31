@@ -1,0 +1,15 @@
+{
+  "appId": "com.hxmj.app",
+  "appName": "天天520",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#FFF5F7",
+    "buildOptions": {
+      "releaseType": "APK"
+    }
+  }
+}
