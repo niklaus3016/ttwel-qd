@@ -27,7 +27,7 @@ import {
   type TeamSummary,
   type WithdrawRecord,
 } from '../types/prd';
-import { MY_WECHAT_PROFILE } from '../utils/assets';
+import { MY_WECHAT_PROFILE, getWeChatAvatarSrc } from '../utils/assets';
 import type { AuthMode } from './LoginPage';
 import {
   COINS_PER_YUAN,
@@ -111,6 +111,10 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
   const [showCoinWithdraw, setShowCoinWithdraw] = useState(false);
   const [selectedYuan, setSelectedYuan] = useState<number>(10);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [useLocalAvatar, setUseLocalAvatar] = useState(false);
+  const avatarSrc = useLocalAvatar
+    ? getWeChatAvatarSrc(MY_WECHAT_PROFILE.uid)
+    : MY_WECHAT_PROFILE.avatarUrl;
 
   const redeemableYuan = goldCoins / COINS_PER_YUAN;
   const maxWholeYuan = Math.floor(redeemableYuan);
@@ -194,10 +198,16 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
             ) : (
               <div className="w-[52px] h-[52px] rounded-full overflow-hidden ring-[2.5px] ring-white shadow-[0_8px_20px_-8px_rgba(225,29,72,0.34)] shrink-0">
                 <img
-                  src={MY_WECHAT_PROFILE.avatarUrl}
+                  src={avatarSrc}
                   alt={MY_WECHAT_PROFILE.nickname}
                   referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
+                  onError={() => {
+                    if (!useLocalAvatar) {
+                      setUseLocalAvatar(true);
+                    } else {
+                      setAvatarFailed(true);
+                    }
+                  }}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -210,7 +220,7 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
                 </h1>
                 {!isGuest && (
                   <span className="text-[11px] font-mono tabular-nums text-[#9B858B] whitespace-nowrap shrink-0">
-                    ID 10086
+                    ID {MY_WECHAT_PROFILE.uid || '--'}
                   </span>
                 )}
               </div>
