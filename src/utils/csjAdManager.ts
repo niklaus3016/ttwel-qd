@@ -8,7 +8,7 @@ export const AD_APP_ID = '5947876';
 export const AD_REWARD_SLOT_IDS = ['105046430'];
 /** 默认激励视频广告位（Web 模拟广告与后端校验共用同一广告位 ID） */
 export const REWARD_VIDEO_SLOT_ID = AD_REWARD_SLOT_IDS[0];
-/** 抖音闭环电商「逛商场赢金币」广告位：D 竞价有奖励 */
+/** 抖音闭环电商「逛商城赢金币」广告位：D 竞价有奖励 */
 export const MALL_REWARD_SLOT_ID = '105078489';
 
 let csjDebugLogHandle: PluginListenerHandle | null = null;
@@ -82,7 +82,7 @@ export const initializeAdSdk = async (): Promise<void> => {
           ECPM: 'color: #8B5CF6',
           ECPM_ERROR: 'color: #F59E0B',
           AD: 'color: #06B6D4',
-          REWARD: 'color: #EC4899',
+          REWARD: 'color: #10B981',
           SHOW: 'color: #14B8A6',
           DOWNLOAD: 'color: #F97316',
           STATUS: 'color: #6B7280',
@@ -90,7 +90,12 @@ export const initializeAdSdk = async (): Promise<void> => {
           COUPON: 'color: #A855F7',
         };
 
-        const color = colors[tag] || 'color: #6B7280';
+        const isErrorLog =
+          tag === 'ERROR' ||
+          /(?:isRewardValid=false|verify=false|失败|无效|异常|错误|errorCode=(?!20000\b|0\b)\d+)/i.test(
+            message
+          );
+        const color = isErrorLog ? 'color: #EF4444' : colors[tag] || 'color: #6B7280';
         console.log(`%c[CSJ][${tag}] ${message}`, color);
 
         if (tag === 'ECPM') {

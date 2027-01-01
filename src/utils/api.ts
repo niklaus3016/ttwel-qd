@@ -12,6 +12,7 @@ import type {
   CpsReportPeriod,
   CpsReportResponse,
   HomeStateResponse,
+  InviteBindResponse,
   JPushDeviceRegistrationPayload,
   JPushDeviceRegistrationResponse,
   MallBrowseCompleteResponse,
@@ -247,10 +248,20 @@ export const prdApi = {
       shareCode?: string;
       isNewUser: boolean;
       inviterUid?: string | null;
+      needsInviteBind?: boolean;
       serverNow?: number;
       rejectCode?: string;
       rejectMsg?: string;
     }>('/api/v1/auth/wechat/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  /**
+   * 新用户首次登录后填写邀请人 ID，填写即永久绑定
+   * POST /api/v1/invite/bind
+   */
+  bindInviter: (payload: { inviterUid: string }) =>
+    requestJson<InviteBindResponse>('/api/v1/invite/bind', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

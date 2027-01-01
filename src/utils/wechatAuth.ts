@@ -9,6 +9,8 @@ export interface WeChatLoginUser {
   avatarUrl: string;
   shareCode?: string;
   isNewUser: boolean;
+  inviterUid?: string | null;
+  needsInviteBind?: boolean;
 }
 
 function extractErrorCode(err: unknown): string {
@@ -112,6 +114,8 @@ export async function performWeChatLogin(inviteCode?: string): Promise<WeChatLog
     avatarUrl: data.avatarUrl,
     shareCode: data.shareCode,
     isNewUser: !!data.isNewUser,
+    inviterUid: data.inviterUid ?? null,
+    needsInviteBind: !!data.needsInviteBind,
   };
 }
 
@@ -143,6 +147,8 @@ export async function performWebPreviewLogin(inviteCode?: string): Promise<WeCha
       avatarUrl: data.avatarUrl,
       shareCode: data.shareCode,
       isNewUser: !!data.isNewUser,
+      inviterUid: data.inviterUid ?? null,
+      needsInviteBind: !!data.needsInviteBind,
     };
   } catch {
     return null;

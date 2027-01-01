@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DEFAULT_APK_DOWNLOAD_URL,
+  DEFAULT_OFFICIAL_INVITER_UID,
   formatBpsPercent,
   resolveProgressFull,
   type AbMode,
@@ -68,6 +70,7 @@ import {
   WithdrawSuccessModal,
 } from './components/AppModals';
 import { BottomNav, type MainTab } from './components/BottomNav';
+import { InviteBindGate } from './components/InviteBindGate';
 import { MyProfilePage } from './components/MyProfilePage';
 import type { LedgerTab } from './components/WithdrawLedgerPage';
 import { CpsMallPage } from './components/CpsMallPage';
@@ -121,6 +124,11 @@ export default function App() {
     }
   });
   const [showGuestLoginPrompt, setShowGuestLoginPrompt] = useState(false);
+  const [apkDownloadUrl, setApkDownloadUrl] = useState(DEFAULT_APK_DOWNLOAD_URL);
+  const [officialInviterUid, setOfficialInviterUid] = useState(DEFAULT_OFFICIAL_INVITER_UID);
+  const [needsInviteBind, setNeedsInviteBind] = useState(false);
+  const [inviteBindDismissed, setInviteBindDismissed] = useState(false);
+  const [showInviteBindPrompt, setShowInviteBindPrompt] = useState(false);
   const [goldCoins, setGoldCoins] = useState<number>(28500);
   const [cpsOrders, setCpsOrders] = useState<CpsOrderItem[]>(() => INITIAL_CPS_ORDERS);
   const pendingCpsCoins = useMemo(
@@ -242,6 +250,13 @@ export default function App() {
       }
       syncServerClock(data.serverNow);
       setHome(data);
+      if (typeof data.needsInviteBind === 'boolean') {
+        setNeedsInviteBind(data.needsInviteBind);
+        if (!data.needsInviteBind) {
+          setInviteBindDismissed(false);
+          setShowInviteBindPrompt(false);
+        }
+      }
       if (data.bridgePending && consumeBridge) {
         setEnergyBonus(data.bridgePending);
         playCoinFeedback(muted, 'success');
@@ -330,6 +345,8 @@ export default function App() {
         }
         syncServerClock(cfg.serverNow);
         setClipboardRegex(cfg.clipboardRegex);
+        setApkDownloadUrl(cfg.downloadUrl || DEFAULT_APK_DOWNLOAD_URL);
+        setOfficialInviterUid(cfg.officialInviterUid || DEFAULT_OFFICIAL_INVITER_UID);
         await fetchHomeState(false);
         void checkForBModeUpdate(cfg.abMode, cfg.update, false);
         if (isActive()) {
@@ -883,6 +900,21 @@ export default function App() {
     );
   };
 
+  const handleInviteBound = (result: { inviterUid: string; inviterNickname?: string }) => {
+    setNeedsInviteBind(false);
+    setInviteBindDismissed(false);
+    setShowInviteBindPrompt(false);
+    showToast(
+      result.inviterNickname
+        ? `已绑定邀请人：${result.inviterNickname}`
+        : `邀请人绑定成功：${result.inviterUid}`,
+      'success'
+    );
+    void fetchHomeState(false).catch(() => {
+      // Ignore transient refresh errors
+    });
+  };
+
   const handleSimulateClipboardPaste = () => {
     const sampleText = '好友发来口令：123456 快帮我点一下！';
     try {
@@ -1277,13 +1309,17 @@ export default function App() {
         >
           {!authMode ? (
             <LoginPage
-              inviteCode={detectedCode ?? undefined}
               onLoginSuccess={(mode, user) => {
                 setAuthMode(mode);
                 setShowGuestLoginPrompt(false);
                 setActiveTab('redpacket');
                 setSubPage(null);
                 if (mode === 'wechat') {
+                  if (user?.needsInviteBind) {
+                    setNeedsInviteBind(true);
+                    setInviteBindDismissed(false);
+                    setShowInviteBindPrompt(false);
+                  }
                   // 登录后使用新 token 重新拉取用户维度首页数据
                   void fetchHomeState(false).catch(() => {
                     // Ignore transient refresh errors
@@ -1299,12 +1335,23 @@ export default function App() {
                 );
               }}
             />
+          ) : needsInviteBind && !inviteBindDismissed ? (
+            <InviteBindGate
+              mode="gate"
+              officialInviterUid={officialInviterUid}
+              onBound={handleInviteBound}
+              onSkip={() => setInviteBindDismissed(true)}
+            />
           ) : (
             home && (
               <>
                 <div
                   className={`flex-1 min-h-0 flex flex-col relative ${
-                    isNativeAndroid() && !(activeTab === 'redpacket' && subPage === null)
+                    isNativeAndroid() &&
+                    !(
+                      subPage === null &&
+                      (activeTab === 'redpacket' || activeTab === 'profile')
+                    )
                       ? 'native-android-safe-top'
                       : ''
                   }`}
@@ -1313,6 +1360,10 @@ export default function App() {
                       e.preventDefault();
                       e.stopPropagation();
                       setShowGuestLoginPrompt(true);
+                    } else if (needsInviteBind) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setShowInviteBindPrompt(true);
                     }
                   }}
                 >
@@ -1358,6 +1409,7 @@ export default function App() {
                   <Suspense fallback={null}>
                     <InvitePosterPage
                       shareCode={home.myAssist.shareCode}
+                      downloadUrl={apkDownloadUrl}
                       progress={home.progress}
                       directRatePct={home.team.directRatePct}
                       indirectRatePct={home.team.indirectRatePct}
@@ -1630,6 +1682,9 @@ export default function App() {
                         });
                       }
                       setAuthMode(null);
+                      setNeedsInviteBind(false);
+                      setInviteBindDismissed(false);
+                      setShowInviteBindPrompt(false);
                       setSubPage(null);
                       setIsMallSearchOpen(false);
                       setShowPushSettings(false);
@@ -1637,6 +1692,9 @@ export default function App() {
                     }}
                     onSwitchToWeChatLogin={() => {
                       setAuthMode(null);
+                      setNeedsInviteBind(false);
+                      setInviteBindDismissed(false);
+                      setShowInviteBindPrompt(false);
                       setSubPage(null);
                       setIsMallSearchOpen(false);
                       setShowPushSettings(false);
@@ -1681,10 +1739,14 @@ export default function App() {
                 {/* Guest Mode Click-Intercept WeChat Login Prompt */}
                 {authMode === 'guest' && showGuestLoginPrompt && (
                   <GuestWeChatLoginModal
-                    inviteCode={detectedCode ?? undefined}
                     onWeChatLoginSuccess={(user) => {
                       setShowGuestLoginPrompt(false);
                       setAuthMode('wechat');
+                      if (user?.needsInviteBind) {
+                        setNeedsInviteBind(true);
+                        setInviteBindDismissed(false);
+                        setShowInviteBindPrompt(false);
+                      }
                       void fetchHomeState(false).catch(() => {
                         // Ignore transient refresh errors
                       });
@@ -1701,6 +1763,16 @@ export default function App() {
                       setSubPage(null);
                     }}
                     onClose={() => setShowGuestLoginPrompt(false)}
+                  />
+                )}
+
+                {/* 已微信登录但暂未填写邀请人 ID：点击任意功能时弹出绑定提示 */}
+                {authMode === 'wechat' && needsInviteBind && showInviteBindPrompt && (
+                  <InviteBindGate
+                    mode="prompt"
+                    officialInviterUid={officialInviterUid}
+                    onBound={handleInviteBound}
+                    onClose={() => setShowInviteBindPrompt(false)}
                   />
                 )}
 

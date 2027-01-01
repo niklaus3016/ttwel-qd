@@ -1570,8 +1570,8 @@
   padding-top: max(env(safe-area-inset-top), 36px);
 }
 
-/* 红包页 Hero 内部留白：让红色渐变背景延伸进状态栏，避免顶部出现空白断层 */
-.native-android-hero-safe-top {
+/* 红包页 / 我的页顶部内部留白：让顶部渐变背景延伸进状态栏，避免出现空白断层 */
+.native-android-bleed-safe-top {
   padding-top: max(env(safe-area-inset-top), 36px);
 }
 

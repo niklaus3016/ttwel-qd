@@ -373,6 +373,8 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
   const mallDone = dailyTasks.mallBrowse.completed;
   const inviteDone = dailyTasks.validInvite.completed;
   const adDone = dailyTasks.adProgress.completed;
+  const renderedFillPercent =
+    isLocked || adDone ? 100 : displayBps > 0 ? Math.max(7, fillPercent) : 5;
 
   // Dynamic action handler for the centerpiece pill straddling the curved arc
   const handleSeamCtaClick = () => {
@@ -394,7 +396,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
       {/* 1. Full-Bleed Atmospheric Hero Stage extending seamlessly from y=0 */}
       <section
         className={`relative pt-3 pb-0 overflow-hidden transition-colors ${
-          isNativeAndroid() ? 'native-android-hero-safe-top' : ''
+          isNativeAndroid() ? 'native-android-bleed-safe-top' : ''
         } ${
           isReady
             ? 'rp-stage-gold'
@@ -1064,7 +1066,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                           : 'rp-progress-ruby-gold'
                     }`}
                     style={{
-                      width: `${isLocked || adDone ? 100 : displayBps > 0 ? Math.max(7, fillPercent) : 5}%`,
+                      width: `${renderedFillPercent}%`,
                     }}
                   >
                     {!isLocked && (
@@ -1083,10 +1085,7 @@ export const ProgressHub: React.FC<ProgressHubProps> = ({
                     aria-hidden="true"
                     className="energy-tip-orb pointer-events-none absolute top-1/2 z-20 w-[16px] h-[16px] rounded-full bg-gradient-to-br from-white via-[#FFEFA8] to-[#F59E0B] border-[2px] border-white flex items-center justify-center transition-[left] duration-500 ease-out"
                     style={{
-                      left:
-                        displayBps > 0
-                          ? `clamp(8px, ${fillPercent}%, calc(100% - 8px))`
-                          : '10px',
+                      left: `clamp(8px, ${renderedFillPercent}%, calc(100% - 8px))`,
                       marginLeft: '-8px',
                     }}
                   >

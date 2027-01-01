@@ -28,6 +28,7 @@ import {
   type WithdrawRecord,
 } from '../types/prd';
 import { MY_WECHAT_PROFILE, getWeChatAvatarSrc } from '../utils/assets';
+import { isNativeAndroid } from '../utils/nativeBridge';
 import type { AuthMode } from './LoginPage';
 import {
   COINS_PER_YUAN,
@@ -187,7 +188,11 @@ export const MyProfilePage: React.FC<MyProfilePageProps> = ({
   return (
     <div className="min-h-full bg-[#F6F5F7] pb-[104px]">
       {/* Soft Rose-Pearl Ambient Canopy */}
-      <div className="bg-gradient-to-b from-[#FFE6EC] via-[#FFF4F6] to-[#F6F5F7] px-4 pt-5 pb-3.5">
+      <div
+        className={`bg-gradient-to-b from-[#FFE6EC] via-[#FFF4F6] to-[#F6F5F7] px-4 pt-5 pb-3.5 ${
+          isNativeAndroid() ? 'native-android-bleed-safe-top' : ''
+        }`}
+      >
         {/* 1. Crisp Editorial User Profile Header */}
         <header className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-3 min-w-0">

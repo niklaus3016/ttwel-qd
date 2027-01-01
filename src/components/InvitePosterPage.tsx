@@ -1,10 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Compass, Download, MessageCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Compass, Copy, Download, MessageCircle } from 'lucide-react';
+import QRCode from 'qrcode';
 import { APP_ICON_520 } from '../utils/assets';
 import { copyTextWithFallback } from '../utils/api';
 
 interface InvitePosterPageProps {
   shareCode: string;
+  downloadUrl: string;
   progress: number;
   directRatePct: number;
   indirectRatePct: number;
@@ -123,85 +125,35 @@ const POSTER_THEMES: PosterTheme[] = [
   },
 ];
 
-// Deterministic high-density 21x21 QR matrix generator (Version-1 style with finder patterns)
-function buildQrMatrix(seed: string): boolean[][] {
-  const N = 21;
-  const grid: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
-  const reserved: boolean[][] = Array.from({ length: N }, () => Array(N).fill(false));
+const QR_OPTIONS = {
+  width: 512,
+  margin: 1,
+  errorCorrectionLevel: 'H' as const,
+  color: { dark: '#1F1618', light: '#FFFFFF' },
+};
 
-  const placeFinder = (top: number, left: number) => {
-    for (let r = -1; r <= 7; r += 1) {
-      for (let c = -1; c <= 7; c += 1) {
-        const rr = top + r;
-        const cc = left + c;
-        if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
-        reserved[rr][cc] = true;
-        if (r === -1 || r === 7 || c === -1 || c === 7) {
-          grid[rr][cc] = false;
-        } else if (
-          r === 0 ||
-          r === 6 ||
-          c === 0 ||
-          c === 6 ||
-          (r >= 2 && r <= 4 && c >= 2 && c <= 4)
-        ) {
-          grid[rr][cc] = true;
-        }
-      }
-    }
-  };
-
-  placeFinder(0, 0);
-  placeFinder(0, N - 7);
-  placeFinder(N - 7, 0);
-
-  // Timing patterns
-  for (let i = 8; i < N - 8; i += 1) {
-    reserved[6][i] = true;
-    reserved[i][6] = true;
-    grid[6][i] = i % 2 === 0;
-    grid[i][6] = i % 2 === 0;
-  }
-
-  // Reserve a clean 5x5 center badge zone for the brand icon
-  for (let r = 8; r <= 12; r += 1) {
-    for (let c = 8; c <= 12; c += 1) {
-      reserved[r][c] = true;
-      grid[r][c] = false;
-    }
-  }
-
-  // Deterministic PRNG seeded by share code
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i += 1) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const nextBit = () => {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    return (h >>> 0) % 100 < 52;
-  };
-
-  for (let r = 0; r < N; r += 1) {
-    for (let c = 0; c < N; c += 1) {
-      if (!reserved[r][c]) {
-        grid[r][c] = nextBit();
-      }
-    }
-  }
-
-  return grid;
+function drawImageToCanvas(
+  ctx: CanvasRenderingContext2D,
+  src: string,
+  x: number,
+  y: number,
+  size: number
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, x, y, size, size);
+      resolve();
+    };
+    img.onerror = () => reject(new Error('QR_IMAGE_LOAD_FAILED'));
+    img.src = src;
+  });
 }
 
-const CenterQrCode: React.FC<{ seed: string; bracketColor: string }> = ({
-  seed,
+const CenterQrCode: React.FC<{ qrDataUrl: string; bracketColor: string }> = ({
+  qrDataUrl,
   bracketColor,
 }) => {
-  const matrix = useMemo(() => buildQrMatrix(seed), [seed]);
-  const N = matrix.length;
-
   return (
     <div className="relative inline-flex items-center justify-center p-2.5">
       {/* 4 delicate viewfinder scan brackets */}
@@ -227,37 +179,15 @@ const CenterQrCode: React.FC<{ seed: string; bracketColor: string }> = ({
       />
 
       <div className="relative w-[138px] h-[138px] rounded-[10px] bg-white p-1.5">
-        <svg viewBox={`0 0 ${N} ${N}`} className="w-full h-full block" aria-label="下载二维码">
-          {matrix.map((row, r) =>
-            row.map((filled, c) =>
-              filled ? (
-                <rect
-                  key={`${r}_${c}`}
-                  x={c + 0.06}
-                  y={r + 0.06}
-                  width={0.88}
-                  height={0.88}
-                  rx={0.18}
-                  fill="#1F1618"
-                />
-              ) : null
-            )
-          )}
-        </svg>
-
-        {/* Centered Brand Seal inside QR */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-[30px] h-[30px] rounded-[8px] bg-white p-[2.5px] shadow-[0_2px_6px_rgba(31,22,24,0.16)]">
-            <div className="w-full h-full rounded-[6px] overflow-hidden">
-              <img
-                src={APP_ICON_520}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover scale-[1.36]"
-              />
-            </div>
-          </div>
-        </div>
+        {qrDataUrl ? (
+          <img
+            src={qrDataUrl}
+            alt="下载二维码"
+            className="w-full h-full block object-contain rounded-[6px]"
+          />
+        ) : (
+          <div className="w-full h-full rounded-[6px] bg-[#F7F2F3]" aria-label="二维码加载中" />
+        )}
       </div>
     </div>
   );
@@ -282,11 +212,28 @@ function drawRoundRect(
 
 export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
   shareCode,
+  downloadUrl,
   onBack,
   onToast,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setQrDataUrl('');
+    void QRCode.toDataURL(downloadUrl, QR_OPTIONS)
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        // QR generation failure leaves placeholder
+      });
+    return () => {
+      active = false;
+    };
+  }, [downloadUrl]);
 
   const activeTheme = POSTER_THEMES[activeIndex];
 
@@ -300,7 +247,12 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
     }
   };
 
-  const handleSavePoster = () => {
+  const handleCopyInviterId = () => {
+    void copyTextWithFallback(shareCode);
+    onToast(`已复制邀请人 ID：${shareCode}`, 'success');
+  };
+
+  const handleSavePoster = async () => {
     const theme = POSTER_THEMES[activeIndex];
     const W = 750;
     const H = 1140;
@@ -355,9 +307,9 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
 
     // 4. Centerpiece Porcelain QR Pedestal Card
     const cardW = 540;
-    const cardH = 560;
+    const cardH = 590;
     const cardX = (W - cardW) / 2;
-    const cardY = 356;
+    const cardY = 330;
 
     ctx.save();
     ctx.shadowColor = 'rgba(31, 22, 24, 0.22)';
@@ -368,16 +320,16 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
     ctx.fill();
     ctx.restore();
 
-    // Draw 21x21 QR Code centered inside the pedestal
-    const matrix = buildQrMatrix(`${theme.id}_${shareCode}`);
-    const qrSize = 356;
+    // Draw real generic download QR Code centered inside the pedestal
+    const qrSize = 320;
     const qrX = (W - qrSize) / 2;
-    const qrY = cardY + 62;
-    const cell = qrSize / matrix.length;
+    const qrY = cardY + 48;
+    const qrSrc = qrDataUrl || (await QRCode.toDataURL(downloadUrl, QR_OPTIONS));
+    await drawImageToCanvas(ctx, qrSrc, qrX, qrY, qrSize);
 
     // 4 viewfinder corner brackets
-    const bPad = 18;
-    const bLen = 30;
+    const bPad = 16;
+    const bLen = 28;
     ctx.strokeStyle = theme.canvasBracketColor;
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
@@ -400,52 +352,44 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
     ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad - bLen);
     ctx.stroke();
 
-    ctx.fillStyle = '#1F1618';
-    matrix.forEach((row, r) => {
-      row.forEach((filled, c) => {
-        if (!filled) return;
-        drawRoundRect(
-          ctx,
-          qrX + c * cell + 0.8,
-          qrY + r * cell + 0.8,
-          cell - 1.6,
-          cell - 1.6,
-          3
-        );
-        ctx.fill();
-      });
-    });
-
-    // Center 520 badge in QR
-    const badgeSize = 72;
+    // Small center 520 seal in QR
+    const badgeSize = 52;
     drawRoundRect(
       ctx,
       W / 2 - badgeSize / 2,
       qrY + qrSize / 2 - badgeSize / 2,
       badgeSize,
       badgeSize,
-      16
+      14
     );
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     drawRoundRect(
       ctx,
-      W / 2 - 28,
-      qrY + qrSize / 2 - 28,
-      56,
-      56,
-      12
+      W / 2 - 21,
+      qrY + qrSize / 2 - 21,
+      42,
+      42,
+      10
     );
     ctx.fillStyle = '#E11D48';
     ctx.fill();
     ctx.fillStyle = '#FFF5D6';
-    ctx.font = '900 22px "PingFang SC", sans-serif';
-    ctx.fillText('520', W / 2, qrY + qrSize / 2 + 8);
+    ctx.font = '900 16px "PingFang SC", sans-serif';
+    ctx.fillText('520', W / 2, qrY + qrSize / 2 + 6);
 
-    // Caption right under QR
+    // Inviter ID prominent below QR
+    ctx.fillStyle = '#8E6F74';
+    ctx.font = '500 20px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText('邀请人 ID', W / 2, cardY + 412);
+    ctx.fillStyle = '#D81B45';
+    ctx.font = '800 42px "JetBrains Mono", monospace';
+    ctx.fillText(shareCode, W / 2, cardY + 458);
+
+    // Caption right under inviter ID
     ctx.fillStyle = '#5B494D';
-    ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText('打开浏览器，扫描二维码下载', W / 2, cardY + cardH - 50);
+    ctx.font = '600 24px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText('打开浏览器扫码下载 · 登录后填写邀请人 ID', W / 2, cardY + cardH - 46);
 
     // 5. Bottom 3-column highlights strip
     const footY = 972;
@@ -475,11 +419,9 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
   };
 
   const handleShareWechat = () => {
-    const shareLink = `https://s.tt520.app/i/${shareCode}`;
-    void copyTextWithFallback(
-      `天天520 领现金，打开浏览器扫码下载加入：${shareLink}`
-    );
-    onToast(`正在拉起微信，将「${activeTheme.name}」发送给微信好友`, 'success');
+    const shareText = `天天520 领现金，打开浏览器扫码下载：${downloadUrl}\n下载登录后填写邀请人 ID：${shareCode}`;
+    void copyTextWithFallback(shareText);
+    onToast(`已复制下载链接和邀请人 ID ${shareCode}，可发送给微信好友`, 'success');
   };
 
   return (
@@ -615,18 +557,35 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
                     }}
                   >
                     <CenterQrCode
-                      seed={`${theme.id}_${shareCode}`}
+                      qrDataUrl={qrDataUrl}
                       bracketColor={theme.bracketColor}
                     />
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF5F7] border border-[#FBE4E9] pl-3 pr-1.5 py-1">
+                      <span className="text-[10.5px] font-medium text-[#8E6F74]">邀请人 ID</span>
+                      <span className="font-mono text-[16px] font-black tracking-[0.1em] text-[#D81B45]">
+                        {shareCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopyInviterId();
+                        }}
+                        className="h-[24px] px-2 rounded-full bg-white border border-[#F5DDE3] text-[#B14A63] text-[10.5px] font-semibold inline-flex items-center gap-1 hover:bg-[#FFF0F4] transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3" />
+                        复制
+                      </button>
+                    </div>
                     <div
-                      className="mt-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.01em]"
+                      className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.01em]"
                       style={{ color: theme.qrCaptionColor }}
                     >
                       <Compass
                         className="w-3.5 h-3.5 shrink-0"
                         style={{ color: theme.bracketColor }}
                       />
-                      <span>打开浏览器，扫描二维码下载</span>
+                      <span>扫码下载 · 登录后填写邀请人 ID</span>
                     </div>
                   </div>
 

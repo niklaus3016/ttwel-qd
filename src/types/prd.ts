@@ -63,9 +63,17 @@ export interface AppConfigResponse {
   serverNow: number;
   shareDomain: string;
   clipboardRegex: string;
+  /** 通用 APK 下载地址（邀请海报二维码内容，所有用户一致） */
+  downloadUrl?: string;
+  /** 公司官方邀请人 ID，默认 000000 */
+  officialInviterUid?: string;
   /** Optional version update payload returned directly inside app config */
   update?: AppUpdateInfo;
 }
+
+export const DEFAULT_APK_DOWNLOAD_URL =
+  'https://hrwrrilglrpi.sealoshzh.site/download/tt520-latest.apk';
+export const DEFAULT_OFFICIAL_INVITER_UID = '000000';
 
 export interface AssistSlot {
   helperUid: string;
@@ -205,6 +213,9 @@ export interface HomeStateResponse {
   progressFull?: number; // full progress value from backend, defaults to 5200
   targetAmount: string;
   lockExpireAt: number;
+  /** 新用户首次微信登录后尚未填写邀请人 ID 时为 true */
+  needsInviteBind?: boolean;
+  inviterUid?: string | null;
   dailyTasks: {
     completedCount: number; // 0..3
     totalRequired: number; // 3
@@ -234,6 +245,15 @@ export interface HomeStateResponse {
   withdrawRecords: WithdrawRecord[];
   team: TeamSummary;
   bridgePending: BridgePendingBonus | null;
+}
+
+export interface InviteBindResponse {
+  success: boolean;
+  inviterUid?: string;
+  inviterNickname?: string;
+  rejectCode?: string;
+  rejectMsg?: string;
+  serverNow?: number;
 }
 
 export interface AdRewardResponse {
