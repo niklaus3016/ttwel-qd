@@ -253,15 +253,68 @@ async function buildPosterCanvas(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 2. Top badge pill
-  ctx.textAlign = 'center';
+  // Delicate architectural ornament circles & arc, matching the on-screen poster
+  ctx.save();
+  ctx.strokeStyle = theme.innerFrameColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(W / 2, 590, 330, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([7, 11]);
+  ctx.beginPath();
+  ctx.arc(W / 2, 590, 245, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(-30, 205);
+  ctx.quadraticCurveTo(W / 2, 285, W + 30, 205);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Top badge pill (with brand icon, matching the on-screen poster)
+  const badgeText = theme.badge;
   ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
-  const badgeW = ctx.measureText(theme.badge).width + 64;
-  drawRoundRect(ctx, (W - badgeW) / 2, 86, badgeW, 52, 26);
+  const badgeTextW = ctx.measureText(badgeText).width;
+  const badgeIconSize = 36;
+  const badgeIconGap = 10;
+  const badgePadL = 10;
+  const badgePadR = 22;
+  const badgeW = badgePadL + badgeIconSize + badgeIconGap + badgeTextW + badgePadR;
+  const badgeX = (W - badgeW) / 2;
+  const badgeY = 86;
+  drawRoundRect(ctx, badgeX, badgeY, badgeW, 52, 26);
   ctx.fillStyle = theme.kickerBg;
   ctx.fill();
+  try {
+    ctx.save();
+    drawRoundRect(
+      ctx,
+      badgeX + badgePadL,
+      badgeY + (52 - badgeIconSize) / 2,
+      badgeIconSize,
+      badgeIconSize,
+      10
+    );
+    ctx.clip();
+    await drawImageToCanvas(
+      ctx,
+      APP_ICON_520,
+      badgeX + badgePadL,
+      badgeY + (52 - badgeIconSize) / 2,
+      badgeIconSize
+    );
+    ctx.restore();
+  } catch {
+    // Icon is decorative; keep the text badge if it fails to load
+  }
   ctx.fillStyle = theme.kickerColor;
-  ctx.fillText(theme.badge, W / 2, 121);
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    badgeText,
+    badgeX + badgePadL + badgeIconSize + badgeIconGap,
+    badgeY + 35
+  );
+  ctx.textAlign = 'center';
 
   // 3. Headline & Subline
   ctx.fillStyle = theme.canvasHeadlineColor;
@@ -319,48 +372,68 @@ async function buildPosterCanvas(
   ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad - bLen);
   ctx.stroke();
 
-  // Small center 520 seal in QR
-  const badgeSize = 52;
-  drawRoundRect(
-    ctx,
-    W / 2 - badgeSize / 2,
-    qrY + qrSize / 2 - badgeSize / 2,
-    badgeSize,
-    badgeSize,
-    14
-  );
-  ctx.fillStyle = '#FFFFFF';
+  // Inviter ID pill below QR (label + code inline, matching the on-screen card)
+  const idLabel = '邀请人 ID';
+  const idLabelFont = '500 20px "PingFang SC", "Noto Sans SC", sans-serif';
+  const idCodeFont = '800 32px "JetBrains Mono", monospace';
+  ctx.font = idLabelFont;
+  const idLabelW = ctx.measureText(idLabel).width;
+  ctx.font = idCodeFont;
+  const idCodeW = ctx.measureText(shareCode).width;
+  const idGap = 10;
+  const idPadX = 22;
+  const idPillH = 50;
+  const idPillW = idPadX + idLabelW + idGap + idCodeW + idPadX;
+  const idPillX = (W - idPillW) / 2;
+  const idPillY = cardY + 398;
+  drawRoundRect(ctx, idPillX, idPillY, idPillW, idPillH, idPillH / 2);
+  ctx.fillStyle = '#FFF5F7';
   ctx.fill();
-  drawRoundRect(
-    ctx,
-    W / 2 - 21,
-    qrY + qrSize / 2 - 21,
-    42,
-    42,
-    10
-  );
-  ctx.fillStyle = '#E11D48';
-  ctx.fill();
-  ctx.fillStyle = '#FFF5D6';
-  ctx.font = '900 16px "PingFang SC", sans-serif';
-  ctx.fillText('520', W / 2, qrY + qrSize / 2 + 6);
-
-  // Inviter ID prominent below QR
+  ctx.strokeStyle = '#FBE4E9';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = '#8E6F74';
-  ctx.font = '500 20px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText('邀请人 ID', W / 2, cardY + 412);
+  ctx.font = idLabelFont;
+  ctx.fillText(idLabel, idPillX + idPadX, idPillY + idPillH / 2 + 1);
   ctx.fillStyle = '#D81B45';
-  ctx.font = '800 42px "JetBrains Mono", monospace';
-  ctx.fillText(shareCode, W / 2, cardY + 458);
+  ctx.font = idCodeFont;
+  ctx.fillText(
+    shareCode,
+    idPillX + idPadX + idLabelW + idGap,
+    idPillY + idPillH / 2 + 2
+  );
+  ctx.textBaseline = 'alphabetic';
 
-  // Caption right under inviter ID
-  ctx.fillStyle = '#5B494D';
+  // Caption with compass icon right under inviter ID
+  const caption = '扫码下载 · 登录后填写邀请人 ID';
   ctx.font = '600 24px "PingFang SC", "Noto Sans SC", sans-serif';
-  ctx.fillText('打开浏览器扫码下载 · 登录后填写邀请人 ID', W / 2, cardY + cardH - 46);
+  const captionW = ctx.measureText(caption).width;
+  const captionIconR = 12;
+  const captionGap = 12;
+  const captionTotalW = captionIconR * 2 + captionGap + captionW;
+  const captionStartX = (W - captionTotalW) / 2;
+  const captionY = cardY + cardH - 58;
+  const captionIconCx = captionStartX + captionIconR;
+  const captionIconCy = captionY - 8;
+  ctx.strokeStyle = theme.bracketColor;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(captionIconCx, captionIconCy, captionIconR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(captionIconCx - 5, captionIconCy + 5);
+  ctx.lineTo(captionIconCx + 5, captionIconCy - 5);
+  ctx.stroke();
+  ctx.fillStyle = theme.qrCaptionColor;
+  ctx.textAlign = 'left';
+  ctx.fillText(caption, captionStartX + captionIconR * 2 + captionGap, captionY);
+  ctx.textAlign = 'center';
 
   // 5. Bottom 3-column highlights strip
   const footY = 972;
-  const footW = 620;
+  const footW = 540;
   const footX = (W - footW) / 2;
   drawRoundRect(ctx, footX, footY, footW, 84, 24);
   ctx.fillStyle = theme.footerBg;
