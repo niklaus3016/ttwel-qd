@@ -19,7 +19,6 @@
     "@capacitor/cli": "7",
     "@capacitor/core": "7",
     "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
@@ -35,10 +34,16 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
+    "autoprefixer": "^10.7.1",
     "esbuild": "^0.25.0",
-    "tailwindcss": "^4.3.3",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.17",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
-  }
+  },
+  "browserslist": [
+    "Chrome >= 70",
+    "Android >= 7",
+    "iOS >= 12"
+  ]
 }

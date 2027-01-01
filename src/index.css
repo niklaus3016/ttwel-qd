@@ -1,11 +1,19 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-@theme {
+:root {
   --font-sans: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: currentColor;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: #faf5f4;
@@ -411,16 +419,16 @@
 
 @keyframes liquidLensBounce {
   0% {
-    scale: 1 1;
+    transform: scale(1, 1);
   }
   42% {
-    scale: 1.09 0.94;
+    transform: scale(1.09, 0.94);
   }
   72% {
-    scale: 0.98 1.02;
+    transform: scale(0.98, 1.02);
   }
   100% {
-    scale: 1 1;
+    transform: scale(1, 1);
   }
 }
 

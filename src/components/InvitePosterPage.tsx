@@ -572,10 +572,10 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-[16px] font-black text-[#23181A] tracking-[-0.01em]">邀请好友</h1>
+          <h1 className="text-[20px] font-black text-[#23181A] tracking-[-0.01em]">邀请好友</h1>
           <span className="w-9" aria-hidden="true" />
         </div>
-        <p className="mt-0.5 text-center text-[11px] font-medium tracking-[0.02em] text-[#9B8288]">
+        <p className="mt-1 text-center text-[13px] font-medium tracking-[0.02em] text-[#9B8288]">
           选一张喜欢的海报 · 保存或分享给微信好友
         </p>
       </header>
