@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Compass, Copy, Download, MessageCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Compass, Download, MessageCircle } from 'lucide-react';
 import QRCode from 'qrcode';
 import { APP_ICON_520 } from '../utils/assets';
 import { copyTextWithFallback } from '../utils/api';
+import { isNativeAndroid } from '../utils/nativeBridge';
+import PosterSaver from '../plugins/PosterSaverPlugin';
+import WeChatAuth from '../plugins/WeChatAuthPlugin';
 
 interface InvitePosterPageProps {
   shareCode: string;
@@ -49,7 +52,7 @@ const POSTER_THEMES: PosterTheme[] = [
     badge: '天天520 · 好友助力领现金',
     headline: '天天领 5.20 元',
     subline: '好友助力加速 · 达标提现秒到账',
-    highlights: ['领 ¥5.20', '助力加速', '直推分成'],
+    highlights: ['领 ¥5.20', '助力加速', '购物返利'],
     bgStyle:
       'radial-gradient(120% 80% at 50% 0%, #FF5E7A 0%, #E91E4D 48%, #C4123D 100%)',
     borderColor: 'rgba(255, 224, 150, 0.45)',
@@ -76,7 +79,7 @@ const POSTER_THEMES: PosterTheme[] = [
     badge: '天天520 · 合伙人分成计划',
     headline: '邀好友 享分成',
     subline: '好友每次提现 · 同步尊享团队奖励',
-    highlights: ['直推高返', '间推持续', '进度保留'],
+    highlights: ['天天红包', '好友互动', '团队分成'],
     bgStyle:
       'radial-gradient(110% 75% at 50% 0%, #3A232B 0%, #1F1418 52%, #120B0E 100%)',
     borderColor: 'rgba(236, 198, 126, 0.42)',
@@ -210,6 +213,174 @@ function drawRoundRect(
   ctx.closePath();
 }
 
+async function buildPosterCanvas(
+  theme: PosterTheme,
+  shareCode: string,
+  downloadUrl: string,
+  qrDataUrl: string
+): Promise<HTMLCanvasElement> {
+  const W = 750;
+  const H = 1140;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('CANVAS_NOT_AVAILABLE');
+  }
+
+  // 1. Rich background gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, W * 0.3, H);
+  bgGrad.addColorStop(0, theme.canvasBgStops[0]);
+  bgGrad.addColorStop(0.52, theme.canvasBgStops[1]);
+  bgGrad.addColorStop(1, theme.canvasBgStops[2]);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle decorative ambient glow behind QR
+  const halo = ctx.createRadialGradient(W / 2, 600, 40, W / 2, 600, 360);
+  halo.addColorStop(
+    0,
+    theme.canvasDark ? 'rgba(255, 224, 150, 0.22)' : 'rgba(255, 100, 130, 0.12)'
+  );
+  halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 220, W, 760);
+
+  // Inner delicate border frame
+  drawRoundRect(ctx, 28, 28, W - 56, H - 56, 36);
+  ctx.strokeStyle = theme.innerFrameColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 2. Top badge pill
+  ctx.textAlign = 'center';
+  ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
+  const badgeW = ctx.measureText(theme.badge).width + 64;
+  drawRoundRect(ctx, (W - badgeW) / 2, 86, badgeW, 52, 26);
+  ctx.fillStyle = theme.kickerBg;
+  ctx.fill();
+  ctx.fillStyle = theme.kickerColor;
+  ctx.fillText(theme.badge, W / 2, 121);
+
+  // 3. Headline & Subline
+  ctx.fillStyle = theme.canvasHeadlineColor;
+  ctx.font = '900 72px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText(theme.headline, W / 2, 232);
+
+  ctx.fillStyle = theme.canvasSubColor;
+  ctx.font = '500 28px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText(theme.subline, W / 2, 288);
+
+  // 4. Centerpiece Porcelain QR Pedestal Card
+  const cardW = 540;
+  const cardH = 590;
+  const cardX = (W - cardW) / 2;
+  const cardY = 330;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(31, 22, 24, 0.22)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 18;
+  drawRoundRect(ctx, cardX, cardY, cardW, cardH, 38);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.restore();
+
+  // Draw real generic download QR Code centered inside the pedestal
+  const qrSize = 320;
+  const qrX = (W - qrSize) / 2;
+  const qrY = cardY + 48;
+  const qrSrc = qrDataUrl || (await QRCode.toDataURL(downloadUrl, QR_OPTIONS));
+  await drawImageToCanvas(ctx, qrSrc, qrX, qrY, qrSize);
+
+  // 4 viewfinder corner brackets
+  const bPad = 16;
+  const bLen = 28;
+  ctx.strokeStyle = theme.canvasBracketColor;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  // top-left
+  ctx.beginPath();
+  ctx.moveTo(qrX - bPad, qrY - bPad + bLen);
+  ctx.lineTo(qrX - bPad, qrY - bPad);
+  ctx.lineTo(qrX - bPad + bLen, qrY - bPad);
+  // top-right
+  ctx.moveTo(qrX + qrSize + bPad - bLen, qrY - bPad);
+  ctx.lineTo(qrX + qrSize + bPad, qrY - bPad);
+  ctx.lineTo(qrX + qrSize + bPad, qrY - bPad + bLen);
+  // bottom-left
+  ctx.moveTo(qrX - bPad, qrY + qrSize + bPad - bLen);
+  ctx.lineTo(qrX - bPad, qrY + qrSize + bPad);
+  ctx.lineTo(qrX - bPad + bLen, qrY + qrSize + bPad);
+  // bottom-right
+  ctx.moveTo(qrX + qrSize + bPad - bLen, qrY + qrSize + bPad);
+  ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad);
+  ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad - bLen);
+  ctx.stroke();
+
+  // Small center 520 seal in QR
+  const badgeSize = 52;
+  drawRoundRect(
+    ctx,
+    W / 2 - badgeSize / 2,
+    qrY + qrSize / 2 - badgeSize / 2,
+    badgeSize,
+    badgeSize,
+    14
+  );
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  drawRoundRect(
+    ctx,
+    W / 2 - 21,
+    qrY + qrSize / 2 - 21,
+    42,
+    42,
+    10
+  );
+  ctx.fillStyle = '#E11D48';
+  ctx.fill();
+  ctx.fillStyle = '#FFF5D6';
+  ctx.font = '900 16px "PingFang SC", sans-serif';
+  ctx.fillText('520', W / 2, qrY + qrSize / 2 + 6);
+
+  // Inviter ID prominent below QR
+  ctx.fillStyle = '#8E6F74';
+  ctx.font = '500 20px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText('邀请人 ID', W / 2, cardY + 412);
+  ctx.fillStyle = '#D81B45';
+  ctx.font = '800 42px "JetBrains Mono", monospace';
+  ctx.fillText(shareCode, W / 2, cardY + 458);
+
+  // Caption right under inviter ID
+  ctx.fillStyle = '#5B494D';
+  ctx.font = '600 24px "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText('打开浏览器扫码下载 · 登录后填写邀请人 ID', W / 2, cardY + cardH - 46);
+
+  // 5. Bottom 3-column highlights strip
+  const footY = 972;
+  const footW = 620;
+  const footX = (W - footW) / 2;
+  drawRoundRect(ctx, footX, footY, footW, 84, 24);
+  ctx.fillStyle = theme.footerBg;
+  ctx.fill();
+
+  ctx.fillStyle = theme.footerText;
+  ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
+  const colW = footW / 3;
+  theme.highlights.forEach((label, idx) => {
+    ctx.fillText(label, footX + colW * idx + colW / 2, footY + 51);
+    if (idx > 0) {
+      ctx.fillStyle = theme.footerDivider;
+      ctx.fillRect(footX + colW * idx, footY + 26, 2, 32);
+      ctx.fillStyle = theme.footerText;
+    }
+  });
+
+  return canvas;
+}
+
 export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
   shareCode,
   downloadUrl,
@@ -218,6 +389,7 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [busyAction, setBusyAction] = useState<'save' | 'share' | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -247,214 +419,107 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
     }
   };
 
-  const handleCopyInviterId = () => {
-    void copyTextWithFallback(shareCode);
-    onToast(`已复制邀请人 ID：${shareCode}`, 'success');
+  const createPosterDataUrl = async () => {
+    const theme = POSTER_THEMES[activeIndex];
+    const canvas = await buildPosterCanvas(theme, shareCode, downloadUrl, qrDataUrl);
+    return { theme, dataUrl: canvas.toDataURL('image/png') };
   };
 
   const handleSavePoster = async () => {
-    const theme = POSTER_THEMES[activeIndex];
-    const W = 750;
-    const H = 1140;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // 1. Rich background gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, W * 0.3, H);
-    bgGrad.addColorStop(0, theme.canvasBgStops[0]);
-    bgGrad.addColorStop(0.52, theme.canvasBgStops[1]);
-    bgGrad.addColorStop(1, theme.canvasBgStops[2]);
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle decorative ambient glow behind QR
-    const halo = ctx.createRadialGradient(W / 2, 600, 40, W / 2, 600, 360);
-    halo.addColorStop(
-      0,
-      theme.canvasDark ? 'rgba(255, 224, 150, 0.22)' : 'rgba(255, 100, 130, 0.12)'
-    );
-    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 220, W, 760);
-
-    // Inner delicate border frame
-    drawRoundRect(ctx, 28, 28, W - 56, H - 56, 36);
-    ctx.strokeStyle = theme.innerFrameColor;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // 2. Top badge pill
-    ctx.textAlign = 'center';
-    ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
-    const badgeW = ctx.measureText(theme.badge).width + 64;
-    drawRoundRect(ctx, (W - badgeW) / 2, 86, badgeW, 52, 26);
-    ctx.fillStyle = theme.kickerBg;
-    ctx.fill();
-    ctx.fillStyle = theme.kickerColor;
-    ctx.fillText(theme.badge, W / 2, 121);
-
-    // 3. Headline & Subline
-    ctx.fillStyle = theme.canvasHeadlineColor;
-    ctx.font = '900 72px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText(theme.headline, W / 2, 232);
-
-    ctx.fillStyle = theme.canvasSubColor;
-    ctx.font = '500 28px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText(theme.subline, W / 2, 288);
-
-    // 4. Centerpiece Porcelain QR Pedestal Card
-    const cardW = 540;
-    const cardH = 590;
-    const cardX = (W - cardW) / 2;
-    const cardY = 330;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(31, 22, 24, 0.22)';
-    ctx.shadowBlur = 42;
-    ctx.shadowOffsetY = 18;
-    drawRoundRect(ctx, cardX, cardY, cardW, cardH, 38);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.restore();
-
-    // Draw real generic download QR Code centered inside the pedestal
-    const qrSize = 320;
-    const qrX = (W - qrSize) / 2;
-    const qrY = cardY + 48;
-    const qrSrc = qrDataUrl || (await QRCode.toDataURL(downloadUrl, QR_OPTIONS));
-    await drawImageToCanvas(ctx, qrSrc, qrX, qrY, qrSize);
-
-    // 4 viewfinder corner brackets
-    const bPad = 16;
-    const bLen = 28;
-    ctx.strokeStyle = theme.canvasBracketColor;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    // top-left
-    ctx.beginPath();
-    ctx.moveTo(qrX - bPad, qrY - bPad + bLen);
-    ctx.lineTo(qrX - bPad, qrY - bPad);
-    ctx.lineTo(qrX - bPad + bLen, qrY - bPad);
-    // top-right
-    ctx.moveTo(qrX + qrSize + bPad - bLen, qrY - bPad);
-    ctx.lineTo(qrX + qrSize + bPad, qrY - bPad);
-    ctx.lineTo(qrX + qrSize + bPad, qrY - bPad + bLen);
-    // bottom-left
-    ctx.moveTo(qrX - bPad, qrY + qrSize + bPad - bLen);
-    ctx.lineTo(qrX - bPad, qrY + qrSize + bPad);
-    ctx.lineTo(qrX - bPad + bLen, qrY + qrSize + bPad);
-    // bottom-right
-    ctx.moveTo(qrX + qrSize + bPad - bLen, qrY + qrSize + bPad);
-    ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad);
-    ctx.lineTo(qrX + qrSize + bPad, qrY + qrSize + bPad - bLen);
-    ctx.stroke();
-
-    // Small center 520 seal in QR
-    const badgeSize = 52;
-    drawRoundRect(
-      ctx,
-      W / 2 - badgeSize / 2,
-      qrY + qrSize / 2 - badgeSize / 2,
-      badgeSize,
-      badgeSize,
-      14
-    );
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    drawRoundRect(
-      ctx,
-      W / 2 - 21,
-      qrY + qrSize / 2 - 21,
-      42,
-      42,
-      10
-    );
-    ctx.fillStyle = '#E11D48';
-    ctx.fill();
-    ctx.fillStyle = '#FFF5D6';
-    ctx.font = '900 16px "PingFang SC", sans-serif';
-    ctx.fillText('520', W / 2, qrY + qrSize / 2 + 6);
-
-    // Inviter ID prominent below QR
-    ctx.fillStyle = '#8E6F74';
-    ctx.font = '500 20px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText('邀请人 ID', W / 2, cardY + 412);
-    ctx.fillStyle = '#D81B45';
-    ctx.font = '800 42px "JetBrains Mono", monospace';
-    ctx.fillText(shareCode, W / 2, cardY + 458);
-
-    // Caption right under inviter ID
-    ctx.fillStyle = '#5B494D';
-    ctx.font = '600 24px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText('打开浏览器扫码下载 · 登录后填写邀请人 ID', W / 2, cardY + cardH - 46);
-
-    // 5. Bottom 3-column highlights strip
-    const footY = 972;
-    const footW = 620;
-    const footX = (W - footW) / 2;
-    drawRoundRect(ctx, footX, footY, footW, 84, 24);
-    ctx.fillStyle = theme.footerBg;
-    ctx.fill();
-
-    ctx.fillStyle = theme.footerText;
-    ctx.font = '600 26px "PingFang SC", "Noto Sans SC", sans-serif';
-    const colW = footW / 3;
-    theme.highlights.forEach((label, idx) => {
-      ctx.fillText(label, footX + colW * idx + colW / 2, footY + 51);
-      if (idx > 0) {
-        ctx.fillStyle = theme.footerDivider;
-        ctx.fillRect(footX + colW * idx, footY + 26, 2, 32);
-        ctx.fillStyle = theme.footerText;
+    if (busyAction) return;
+    setBusyAction('save');
+    try {
+      const { theme, dataUrl } = await createPosterDataUrl();
+      const fileName = `天天520_${theme.name}_${Date.now()}.png`;
+      if (isNativeAndroid()) {
+        const base64 = dataUrl.includes(',')
+          ? dataUrl.slice(dataUrl.indexOf(',') + 1)
+          : dataUrl;
+        const res = await PosterSaver.saveImage({ base64, fileName });
+        if (!res?.saved) {
+          throw new Error('保存海报失败，请重试');
+        }
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName;
+        a.click();
       }
-    });
-
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `天天520_${theme.name}.png`;
-    a.click();
-    onToast(`已保存「${theme.name}」专属海报到相册`, 'success');
+      onToast(`已保存「${theme.name}」专属海报到相册`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      onToast(msg || '保存海报失败，请重试', 'error');
+    } finally {
+      setBusyAction(null);
+    }
   };
 
-  const handleShareWechat = () => {
-    const shareText = `天天520 领现金，打开浏览器扫码下载：${downloadUrl}\n下载登录后填写邀请人 ID：${shareCode}`;
-    void copyTextWithFallback(shareText);
-    onToast(`已复制下载链接和邀请人 ID ${shareCode}，可发送给微信好友`, 'success');
+  const handleShareWechat = async () => {
+    if (busyAction) return;
+    setBusyAction('share');
+    try {
+      if (isNativeAndroid()) {
+        const installed = await WeChatAuth.isWeChatInstalled().catch(() => ({
+          installed: false,
+        }));
+        if (!installed?.installed) {
+          onToast('请先安装微信客户端后再分享', 'error');
+          return;
+        }
+        const { dataUrl } = await createPosterDataUrl();
+        const base64 = dataUrl.includes(',')
+          ? dataUrl.slice(dataUrl.indexOf(',') + 1)
+          : dataUrl;
+        await WeChatAuth.shareImage({ base64, scene: 'session' });
+        onToast('已打开微信，请选择好友发送海报', 'success');
+      } else {
+        const shareText = `天天520 领现金，打开浏览器扫码下载：${downloadUrl}\n下载登录后填写邀请人 ID：${shareCode}`;
+        void copyTextWithFallback(shareText);
+        onToast(`已复制下载链接和邀请人 ID ${shareCode}，可发送给微信好友`, 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      onToast(msg || '分享到微信失败，请重试', 'error');
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   return (
-    <div className="flex-1 min-h-full bg-gradient-to-b from-[#F8F4F5] via-[#F5EFF0] to-[#F1E9EB] flex flex-col">
-      {/* Clean Top Bar */}
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-black/[0.04] pt-[env(safe-area-inset-top)] shrink-0">
-        <div className="h-[50px] px-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="返回"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-[#1F1618] hover:bg-[#F5F1F0] cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <h1 className="text-[15.5px] font-bold text-[#1F1618] tracking-[-0.01em]">邀请好友</h1>
-        <span className="w-9" aria-hidden="true" />
+    <div className="relative flex-1 min-h-full overflow-hidden bg-[#FBEEF2] flex flex-col">
+
+      {/* Soft blended top header */}
+      <header className="relative z-20 pt-[calc(env(safe-area-inset-top)+48px)] shrink-0">
+        <div className="h-[52px] px-4 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="返回"
+            className="w-9 h-9 rounded-full bg-white/80 backdrop-blur-md border border-white/80 shadow-[0_4px_12px_-6px_rgba(31,22,24,0.18)] flex items-center justify-center text-[#23181A] active:scale-95 transition-all cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h1 className="text-[16px] font-black text-[#23181A] tracking-[-0.01em]">邀请好友</h1>
+          <span className="w-9" aria-hidden="true" />
         </div>
+        <p className="mt-0.5 text-center text-[11px] font-medium tracking-[0.02em] text-[#9B8288]">
+          选一张喜欢的海报 · 保存或分享给微信好友
+        </p>
       </header>
 
       {/* Poster Carousel Stage */}
-      <div className="flex-1 flex flex-col justify-center py-4 relative">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center py-2">
         <div
           ref={scrollerRef}
           onScroll={(e) => {
             const el = e.currentTarget;
-            const slideW = el.clientWidth * 0.8;
+            const slideW = el.clientWidth * 0.84;
             if (slideW > 0) {
               const next = Math.round(el.scrollLeft / slideW);
               setActiveIndex(Math.max(0, Math.min(POSTER_THEMES.length - 1, next)));
             }
           }}
-          className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory px-[10%] py-2"
+          className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory px-[8%] pt-2 pb-8"
         >
           {POSTER_THEMES.map((theme, idx) => {
             const isActive = idx === activeIndex;
@@ -462,7 +527,7 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
               <div
                 key={theme.id}
                 onClick={() => !isActive && scrollToSlide(idx)}
-                className={`snap-center shrink-0 w-[80%] rounded-[26px] relative overflow-hidden flex flex-col transition-transform duration-300 ${
+                className={`snap-center shrink-0 w-[84%] rounded-[26px] relative overflow-hidden flex flex-col transition-transform duration-300 ${
                   isActive ? 'scale-100' : 'scale-[0.96] opacity-90 cursor-pointer'
                 }`}
                 style={{
@@ -470,8 +535,8 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
                   border: `1px solid ${theme.borderColor}`,
                   boxShadow:
                     theme.id === 'ivory-blush'
-                      ? '0 20px 44px -22px rgba(225, 29, 72, 0.24), 0 4px 14px -6px rgba(31, 22, 24, 0.08)'
-                      : '0 22px 46px -20px rgba(31, 22, 24, 0.42)',
+                      ? '0 14px 28px -18px rgba(225, 29, 72, 0.22), 0 4px 12px -6px rgba(31, 22, 24, 0.08)'
+                      : '0 16px 30px -18px rgba(31, 22, 24, 0.36)',
                 }}
               >
                 {/* Delicate architectural background ornament arcs */}
@@ -560,22 +625,11 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
                       qrDataUrl={qrDataUrl}
                       bracketColor={theme.bracketColor}
                     />
-                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF5F7] border border-[#FBE4E9] pl-3 pr-1.5 py-1">
-                      <span className="text-[10.5px] font-medium text-[#8E6F74]">邀请人 ID</span>
-                      <span className="font-mono text-[16px] font-black tracking-[0.1em] text-[#D81B45]">
+                    <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#FFF5F7] border border-[#FBE4E9] px-2.5 py-0.5">
+                      <span className="text-[9.5px] font-medium text-[#8E6F74]">邀请人 ID</span>
+                      <span className="font-mono text-[13.5px] font-black tracking-[0.08em] text-[#D81B45]">
                         {shareCode}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCopyInviterId();
-                        }}
-                        className="h-[24px] px-2 rounded-full bg-white border border-[#F5DDE3] text-[#B14A63] text-[10.5px] font-semibold inline-flex items-center gap-1 hover:bg-[#FFF0F4] transition-colors cursor-pointer"
-                      >
-                        <Copy className="w-3 h-3" />
-                        复制
-                      </button>
                     </div>
                     <div
                       className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.01em]"
@@ -638,9 +692,9 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
           <ChevronRight className="w-4 h-4" />
         </button>
 
-        {/* Sleek Interactive Style Selector Pills */}
-        <div className="mt-3 flex items-center justify-center">
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/75 backdrop-blur-md border border-white/90 shadow-[0_4px_14px_-8px_rgba(31,22,24,0.14)]">
+        {/* Poster style selector - grouped with poster stage */}
+        <div className="mt-4 flex items-center justify-center">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/85 backdrop-blur-md border border-white/90 shadow-[0_8px_24px_-14px_rgba(31,22,24,0.22)]">
             {POSTER_THEMES.map((t, idx) => {
               const selected = idx === activeIndex;
               const swatch =
@@ -654,10 +708,10 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => scrollToSlide(idx)}
-                  className={`h-[26px] px-2.5 rounded-full text-[11px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`h-[30px] px-3 rounded-full text-[11px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     selected
-                      ? 'bg-[#1F1618] text-white font-semibold shadow-xs'
-                      : 'text-[#6E5B5F] hover:text-[#1F1618] font-medium'
+                      ? 'bg-[#23181A] text-white font-semibold shadow-[0_4px_10px_-4px_rgba(31,22,24,0.45)]'
+                      : 'text-[#7A6469] hover:text-[#23181A] font-medium'
                   }`}
                 >
                   <span
@@ -672,25 +726,27 @@ export const InvitePosterPage: React.FC<InvitePosterPageProps> = ({
         </div>
       </div>
 
-      {/* Seamless Curved-Top Bottom Action Dock anchored flush to bottom edge */}
-      <div className="bg-white rounded-t-[24px] shadow-[0_-10px_30px_-16px_rgba(31,22,24,0.12)] border-t border-white px-5 pt-4 pb-[max(22px,env(safe-area-inset-bottom))] shrink-0">
+      {/* Bottom action dock: save + share only */}
+      <div className="relative z-20 mx-4 mb-[max(48px,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur-xl rounded-[28px] shadow-[0_14px_36px_-18px_rgba(31,22,24,0.24)] border border-white/80 px-5 py-3.5 shrink-0">
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
             onClick={handleSavePoster}
-            className="h-[44px] rounded-full bg-[#F7F2F3] hover:bg-[#EFE8EA] border border-[#E8DFE1] text-[#23181A] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+            disabled={busyAction !== null}
+            className="h-[44px] rounded-full bg-[#F7F2F3] hover:bg-[#EFE8EA] border border-[#E8DFE1] text-[#23181A] text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
             <Download className="w-4 h-4 text-[#4A3B3E] shrink-0" />
-            <span>保存专属海报</span>
+            <span>{busyAction === 'save' ? '保存中…' : '保存专属海报'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleShareWechat}
-            className="h-[44px] rounded-full bg-gradient-to-b from-[#16CA6C] to-[#07B257] hover:brightness-[1.03] text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(7,193,96,0.48),inset_0_1px_0.5px_rgba(255,255,255,0.38)] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap"
+            disabled={busyAction !== null}
+            className="h-[44px] rounded-full bg-gradient-to-b from-[#16CA6C] to-[#07B257] hover:brightness-[1.03] text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 shadow-[0_8px_18px_-6px_rgba(7,193,96,0.48),inset_0_1px_0.5px_rgba(255,255,255,0.38)] active:scale-[0.97] transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
             <MessageCircle className="w-4 h-4 fill-current shrink-0" />
-            <span>分享微信好友</span>
+            <span>{busyAction === 'share' ? '分享中…' : '分享微信好友'}</span>
           </button>
         </div>
       </div>

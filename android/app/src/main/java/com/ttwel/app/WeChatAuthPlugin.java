@@ -1,8 +1,11 @@
 package com.ttwel.app;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -12,9 +15,13 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.tencent.mm.opensdk.modelbase.BaseResp;
 import com.tencent.mm.opensdk.modelmsg.SendAuth;
+import com.tencent.mm.opensdk.modelmsg.SendMessageToWX;
+import com.tencent.mm.opensdk.modelmsg.WXImageObject;
+import com.tencent.mm.opensdk.modelmsg.WXMediaMessage;
 import com.tencent.mm.opensdk.openapi.IWXAPI;
 import com.tencent.mm.opensdk.openapi.WXAPIFactory;
 
+import java.io.ByteArrayOutputStream;
 import java.util.UUID;
 
 /**
@@ -83,6 +90,105 @@ public class WeChatAuthPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("installed", installed);
         call.resolve(ret);
+    }
+
+    /**
+     * 分享海报图片到微信好友/朋友圈。
+     * 对应微信开放平台 Android 分享文档：WXImageObject + SendMessageToWX.Req。
+     */
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        ensureApi();
+        if (wxApi == null) {
+            call.reject("微信 SDK 初始化失败", "WECHAT_SDK_NOT_READY");
+            return;
+        }
+        boolean installed;
+        try {
+            installed = wxApi.isWXAppInstalled();
+        } catch (Exception e) {
+            installed = false;
+        }
+        if (!installed) {
+            call.reject("请先安装微信客户端后再分享", "WECHAT_NOT_INSTALLED");
+            return;
+        }
+
+        String base64 = call.getString("base64");
+        if (base64 == null || base64.trim().isEmpty()) {
+            call.reject("缺少海报图片数据", "WECHAT_SHARE_EMPTY");
+            return;
+        }
+        int comma = base64.indexOf(',');
+        if (base64.startsWith("data:") && comma >= 0) {
+            base64 = base64.substring(comma + 1);
+        }
+        final byte[] imageBytes;
+        try {
+            imageBytes = Base64.decode(base64, Base64.DEFAULT);
+        } catch (Exception e) {
+            call.reject("海报图片解析失败", "WECHAT_SHARE_DECODE_FAILED");
+            return;
+        }
+        if (imageBytes.length == 0) {
+            call.reject("海报图片数据为空", "WECHAT_SHARE_EMPTY");
+            return;
+        }
+
+        String scene = call.getString("scene", "session");
+        final String finalScene = scene == null ? "session" : scene;
+
+        getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    WXImageObject imgObj = new WXImageObject(imageBytes);
+                    WXMediaMessage msg = new WXMediaMessage();
+                    msg.mediaObject = imgObj;
+
+                    Bitmap bmp = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
+                    if (bmp == null) {
+                        call.reject("海报图片解析失败", "WECHAT_SHARE_IMAGE_INVALID");
+                        return;
+                    }
+                    int maxThumb = 120;
+                    float scale = Math.min(
+                            (float) maxThumb / bmp.getWidth(),
+                            (float) maxThumb / bmp.getHeight()
+                    );
+                    int thumbW = Math.max(1, Math.round(bmp.getWidth() * scale));
+                    int thumbH = Math.max(1, Math.round(bmp.getHeight() * scale));
+                    Bitmap thumb = Bitmap.createScaledBitmap(bmp, thumbW, thumbH, true);
+                    if (thumb != bmp) {
+                        bmp.recycle();
+                    }
+                    ByteArrayOutputStream thumbOut = new ByteArrayOutputStream();
+                    thumb.compress(Bitmap.CompressFormat.JPEG, 80, thumbOut);
+                    msg.thumbData = thumbOut.toByteArray();
+                    thumb.recycle();
+
+                    SendMessageToWX.Req req = new SendMessageToWX.Req();
+                    req.transaction = "tt520_img_" + System.currentTimeMillis();
+                    req.message = msg;
+                    req.scene = "timeline".equalsIgnoreCase(finalScene)
+                            ? SendMessageToWX.Req.WXSceneTimeline
+                            : SendMessageToWX.Req.WXSceneSession;
+
+                    boolean sent = wxApi.sendReq(req);
+                    if (!sent) {
+                        call.reject("拉起微信分享失败，请重试", "WECHAT_SHARE_SEND_FAILED");
+                        return;
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("shared", true);
+                    ret.put("scene", finalScene);
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    Log.e(TAG, "分享图片到微信失败", e);
+                    call.reject("分享图片到微信失败，请重试", "WECHAT_SHARE_FAILED");
+                }
+            }
+        });
     }
 
     @PluginMethod
