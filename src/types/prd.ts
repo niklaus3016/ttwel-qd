@@ -80,6 +80,8 @@ export interface AssistSlot {
   nickname: string;
   avatarText: string;
   avatarColor: string;
+  /** 微信真实头像 URL（后端返回时优先展示，缺失则用昵称首字占位） */
+  avatarUrl?: string | null;
   addedProgress: number; // integer progress units (5200 = 100%)
   timestamp: number;
 }
@@ -95,6 +97,8 @@ export interface AssistedPartner {
   nickname: string;
   avatarText: string;
   avatarColor: string;
+  /** 微信真实头像 URL（后端返回时优先展示，缺失则用昵称首字占位） */
+  avatarUrl?: string | null;
   relationTag: string;
   partnerProgress: number; // integer progress units (5200 = 100%)
   partnerStatus: TaskStatus;
@@ -145,6 +149,8 @@ export interface TeamMember {
   nickname: string;
   avatarText: string;
   avatarColor: string;
+  /** 微信真实头像 URL（后端返回时优先展示，缺失则用昵称首字占位） */
+  avatarUrl?: string | null;
   tier: TeamTier;
   inviterName?: string;
   joinedAt: number;
@@ -190,6 +196,8 @@ export interface ValidInviteCandidate {
   nickname: string;
   avatarText: string;
   avatarColor: string;
+  /** 微信真实头像 URL（后端返回时优先展示，缺失则用昵称首字占位） */
+  avatarUrl?: string | null;
   status: ValidInviteCandidateStatus;
   registeredAt: number;
   watchedAd: boolean;
@@ -235,6 +243,10 @@ export interface HomeStateResponse {
   };
   myAssist: {
     dailyMaxPerFriend: number;
+    /** 每人每日最多可助力好友总次数，默认 30 */
+    dailyMaxTotal?: number;
+    /** 今日已助力好友总次数（我帮助别人，不是收到的助力） */
+    todayHelpedCount?: number;
     todayTotalCount: number;
     shareCode: string;
     slots: AssistSlot[];

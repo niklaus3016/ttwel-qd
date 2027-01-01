@@ -418,6 +418,8 @@ interface FriendsLeaderboardSheetProps {
   myUid: string;
   myWithdrawCount: number;
   dailyMaxPerFriend: number;
+  dailyMaxTotal: number;
+  todayHelpedCount: number;
   partners: AssistedPartner[];
   todaySlots: AssistSlot[];
   busyPartnerUid: string | null;
@@ -456,6 +458,8 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
   myUid,
   myWithdrawCount,
   dailyMaxPerFriend,
+  dailyMaxTotal,
+  todayHelpedCount,
   partners,
   busyPartnerUid,
   onHelpPartner,
@@ -463,6 +467,8 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
   onCopyMyUid,
   onClose,
 }) => {
+  const remainingTotal = Math.max(0, dailyMaxTotal - todayHelpedCount);
+  const isTotalMaxed = todayHelpedCount >= dailyMaxTotal;
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState<'list' | 'add'>('list');
   const [friendUidInput, setFriendUidInput] = useState('');
@@ -569,26 +575,40 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
 
           {/* Sleek Recessed Translucent Search Input (List View) */}
           {view === 'list' && (
-            <div className="mt-3 relative">
-              <Search className="w-3.5 h-3.5 text-white/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索好友昵称"
-                className="w-full h-[34px] pl-9 pr-8 rounded-full bg-white/18 border border-white/30 text-[12px] text-white placeholder:text-white/75 focus:outline-none focus:bg-white/25 focus:border-[#FDE68A]/70 transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="清空搜索"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+            <>
+              <div className="mt-3 relative">
+                <Search className="w-3.5 h-3.5 text-white/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索好友昵称"
+                  className="w-full h-[34px] pl-9 pr-8 rounded-full bg-white/18 border border-white/30 text-[12px] text-white placeholder:text-white/75 focus:outline-none focus:bg-white/25 focus:border-[#FDE68A]/70 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="清空搜索"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-white/90 tabular-nums">
+                <span>
+                  今日已助力{' '}
+                  <strong className="font-bold text-white">
+                    {todayHelpedCount}
+                  </strong>
+                  /{dailyMaxTotal} 次
+                </span>
+                <span className={isTotalMaxed ? 'font-semibold text-[#FFE6A8]' : 'text-[#FFE6EC]'}>
+                  {isTotalMaxed ? '今日助力次数已用完' : `今日剩余 ${remainingTotal} 次`}
+                </span>
+              </div>
+            </>
           )}
         </div>
 
@@ -619,6 +639,7 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
                     const claimCount = partner.totalWithdrawCount ?? 0;
                     const isLocked = partner.partnerStatus === 'LOCKED_TODAY';
                     const isMaxed = partner.todayHelpedByMe >= dailyMaxPerFriend;
+                    const isBlocked = isLocked || isMaxed || isTotalMaxed;
                     const isBusy = busyPartnerUid === partner.uid;
                     const partnerPct = Math.min(100, Math.round(partner.partnerProgress / 100));
 
@@ -649,6 +670,7 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
                               nickname={partner.nickname}
                               avatarText={partner.avatarText}
                               avatarColor={partner.avatarColor}
+                              src={partner.avatarUrl}
                               className={`w-[44px] h-[44px] shadow-sm ${
                                 rank === 1
                                   ? 'ring-[2.5px] ring-[#FBBF24] shadow-[0_3px_10px_-2px_rgba(245,158,11,0.45)]'
@@ -703,15 +725,17 @@ export const FriendsLeaderboardSheet: React.FC<FriendsLeaderboardSheetProps> = (
                         <button
                           type="button"
                           onClick={() => onHelpPartner(partner)}
-                          disabled={isBusy}
-                          className={`relative z-10 w-[62px] h-[30px] rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                            isLocked || isMaxed
-                              ? 'bg-[#1F1618]/[0.06] text-[#8C7B7E]'
-                              : 'rp-task-cta text-white active:scale-[0.95]'
+                          disabled={isBusy || isBlocked}
+                          className={`relative z-10 w-[62px] h-[30px] rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 transition-all flex items-center justify-center gap-1 ${
+                            isBlocked
+                              ? 'bg-[#1F1618]/[0.06] text-[#8C7B7E] cursor-not-allowed'
+                              : 'rp-task-cta text-white active:scale-[0.95] cursor-pointer'
                           }`}
                         >
                           {isBusy ? (
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : isTotalMaxed ? (
+                            '已达上限'
                           ) : isLocked ? (
                             '已领满'
                           ) : isMaxed ? (

@@ -124,9 +124,10 @@ async function requestJson<T>(
     ...buildPrdHeaders(path, ts),
     ...(options.headers as Record<string, string> | undefined),
   };
+  const isGet = !options.method || options.method.toUpperCase() === 'GET';
   const res = await fetchWithTimeout(
     resolveApiUrl(path),
-    { ...options, headers },
+    { ...options, headers, ...(isGet ? { cache: 'no-store' as RequestCache } : {}) },
     DEFAULT_REQUEST_TIMEOUT_MS
   );
   const data = (await res.json()) as T;
@@ -381,6 +382,9 @@ export const prdApi = {
     targetShareCode?: string;
     targetUid?: string;
     adTransId?: string;
+    adSlotId?: string;
+    ecpm?: number;
+    deviceId?: string;
     mode?: 'receive' | 'help_back';
     nickname?: string;
   }) =>

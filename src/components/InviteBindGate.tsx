@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RefreshCw, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { RefreshCw, UserPlus, X } from 'lucide-react';
 import { APP_ICON_520 } from '../utils/assets';
 import { prdApi } from '../utils/api';
 
@@ -21,12 +21,12 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
   const [value, setValue] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const canSubmit = /^\d{6}$/.test(value);
 
   const submit = async (target?: string) => {
     if (submitting) return;
     const code = (target ?? value).trim();
-    const isOfficial = !!officialInviterUid && code === officialInviterUid;
-    if (!isOfficial && !/^[1-9]\d{5}$/.test(code)) {
+    if (!/^\d{6}$/.test(code)) {
       setError('请输入正确的 6 位邀请人 ID');
       return;
     }
@@ -47,12 +47,6 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleOfficialInvite = () => {
-    if (!officialInviterUid) return;
-    setValue(officialInviterUid);
-    void submit(officialInviterUid);
   };
 
   const form = (
@@ -87,9 +81,9 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
         )}
         <button
           type="button"
-          disabled={submitting || !value.trim()}
+          disabled={submitting || !canSubmit}
           onClick={() => void submit()}
-          className="mt-3.5 w-full h-[46px] rounded-full bg-gradient-to-r from-[#FF3366] via-[#F02A58] to-[#FF6745] text-white text-[14.5px] font-bold tracking-[0.03em] inline-flex items-center justify-center gap-2 shadow-[0_10px_22px_-8px_rgba(225,29,72,0.5)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="mt-3.5 w-[68%] mx-auto h-[46px] rounded-full bg-gradient-to-r from-[#FF3366] via-[#F02A58] to-[#FF6745] text-white text-[14.5px] font-bold tracking-[0.03em] flex items-center justify-center gap-2 shadow-[0_10px_22px_-8px_rgba(225,29,72,0.5)] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {submitting ? (
             <>
@@ -100,20 +94,7 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
             '确认绑定'
           )}
         </button>
-        {officialInviterUid && (
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={handleOfficialInvite}
-            className="mt-3 w-full h-[38px] rounded-full text-[12px] font-semibold text-[#B14A63] hover:text-[#8F2742] hover:bg-[#FFF3F6] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            没有邀请人？使用官方邀请 ID {officialInviterUid}
-          </button>
-        )}
       </div>
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-[#A2848A]">
-        填写后将永久绑定邀请关系，后续购物返利与团队分成将归属于邀请人
-      </p>
     </div>
   );
 
@@ -166,24 +147,6 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
 
   return (
     <div className="min-h-screen lg:min-h-full lg:h-full relative overflow-hidden flex flex-col justify-between bg-gradient-to-b from-[#FFF1F3] via-[#FFF8F7] to-[#FFE9EC] px-6 pt-[max(44px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
-      <svg
-        viewBox="0 0 390 640"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-70"
-      >
-        <circle cx="195" cy="230" r="110" fill="none" stroke="#F4A6B5" strokeWidth="1" />
-        <circle
-          cx="195"
-          cy="230"
-          r="165"
-          fill="none"
-          stroke="#F4C1C9"
-          strokeWidth="0.9"
-          strokeDasharray="3 5"
-        />
-        <circle cx="195" cy="230" r="225" fill="none" stroke="#F7D6DB" strokeWidth="0.7" />
-      </svg>
-
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center text-center">
         <div className="w-[64px] h-[64px] rounded-[21px] overflow-hidden ring-1 ring-white shadow-[0_16px_32px_-12px_rgba(225,29,72,0.34)]">
           <img
@@ -202,11 +165,7 @@ export const InviteBindGate: React.FC<InviteBindGateProps> = ({
         <div className="mt-5 w-full max-w-[320px]">{form}</div>
       </div>
 
-      <div className="relative z-10 flex flex-col items-center gap-2">
-        <div className="inline-flex items-center gap-1.5 text-[11px] text-[#9A8488]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#C07A89]" />
-          <span>邀请关系绑定后永久有效</span>
-        </div>
+      <div className="relative z-10 flex flex-col items-center">
         {onSkip && (
           <button
             type="button"

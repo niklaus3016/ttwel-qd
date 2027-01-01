@@ -184,6 +184,7 @@ export const TeamPage: React.FC<TeamPageProps> = ({ team, onBack, onCopyUid }) =
                     nickname={member.nickname}
                     avatarText={member.avatarText}
                     avatarColor={member.avatarColor}
+                    src={member.avatarUrl}
                     className="w-10 h-10 ring-1 ring-[#F4EAEB]"
                     textClassName="text-sm"
                   />

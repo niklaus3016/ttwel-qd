@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Plus, Users, Volume2 } from 'lucide-react';
 import {
   formatBpsPercent,
+  resolveProgressFull,
   type AssistFeedItem,
   type AssistSlot,
   type AssistedPartner,
@@ -10,10 +11,13 @@ import { WeChatAvatar } from './WeChatAvatar';
 
 interface AssistCenterProps {
   dailyMaxPerFriend: number;
+  dailyMaxTotal: number;
+  todayHelpedCount: number;
   todayTotalCount: number;
   slots: AssistSlot[];
   feed: AssistFeedItem[];
   partners: AssistedPartner[];
+  progressFull?: number;
   onInviteAction: (channel: 'wechat' | 'poster' | 'copy') => void;
   onOpenFriendsDrawer: () => void;
 }
@@ -39,13 +43,17 @@ function renderHighlightedFeed(text: string): React.ReactNode {
 
 export const AssistCenter: React.FC<AssistCenterProps> = ({
   dailyMaxPerFriend,
+  dailyMaxTotal,
+  todayHelpedCount,
   todayTotalCount,
   slots,
   feed,
   partners,
+  progressFull,
   onInviteAction,
   onOpenFriendsDrawer,
 }) => {
+  const fullProgress = resolveProgressFull(progressFull);
   const [activeTab, setActiveTab] = useState<'mine' | 'helped'>('mine');
   const [feedIdx, setFeedIdx] = useState(0);
   const [showAllIncoming, setShowAllIncoming] = useState(false);
@@ -100,8 +108,18 @@ export const AssistCenter: React.FC<AssistCenterProps> = ({
       ? todayHelpedPartners
       : todayHelpedPartners.slice(0, MAX_COLLAPSED_AVATARS);
 
-  const currentFeedText =
-    feed[feedIdx % Math.max(1, feed.length)]?.text || '今日暂无好友助力动态，喊好友一起加速吧';
+  const currentFeedItem = feed[feedIdx % Math.max(1, feed.length)];
+  const currentFeedText = (() => {
+    if (!currentFeedItem) return '今日暂无好友助力动态，喊好友一起加速吧';
+    const text = currentFeedItem.text;
+    const match = text.match(/^(.*?)(\+\d+(?:\.\d+)?%)(.*)$/);
+    if (!match || !text.includes('帮你助力')) return text;
+    const matchedSlot =
+      slots.find((s) => s.timestamp === currentFeedItem.timestamp) ||
+      slots.find((s) => text.includes(`[${s.nickname}]`));
+    if (!matchedSlot) return text;
+    return `${match[1]}+${formatBpsPercent(matchedSlot.addedProgress, fullProgress)}${match[3]}`;
+  })();
 
   return (
     <section
@@ -285,8 +303,9 @@ export const AssistCenter: React.FC<AssistCenterProps> = ({
                             nickname={slot.nickname}
                             avatarText={slot.avatarText}
                             avatarColor={slot.avatarColor}
+                            src={slot.avatarUrl}
                             className="w-[40px] h-[40px] ring-[1.5px] ring-white"
-                            title={`${slot.nickname} 今日累计帮你助力 +${formatBpsPercent(slot.addedProgress)}`}
+                            title={`${slot.nickname} 今日累计帮你助力 +${formatBpsPercent(slot.addedProgress, fullProgress)}`}
                           />
                         </div>
                         {slot.count > 1 && (
@@ -299,7 +318,7 @@ export const AssistCenter: React.FC<AssistCenterProps> = ({
                         {slot.nickname}
                       </span>
                       <span className="mt-1 px-1.5 py-[1.5px] rounded-full bg-[#FFF2F5] border border-[#FFE1E8] text-[9.5px] tabular-nums font-bold text-[#DF1D48] leading-none">
-                        +{formatBpsPercent(slot.addedProgress)}
+                        +{formatBpsPercent(slot.addedProgress, fullProgress)}
                       </span>
                     </div>
                   ))}
@@ -382,7 +401,10 @@ export const AssistCenter: React.FC<AssistCenterProps> = ({
               </div>
               <span className="text-[10.5px] text-[#9A8388] whitespace-nowrap shrink-0 tabular-nums">
                 限 <strong className="font-semibold text-[#4B363B]">{dailyMaxPerFriend}</strong>{' '}
-                次/人/天
+                次/人 · 今日{' '}
+                <strong className="font-semibold text-[#4B363B]">
+                  {todayHelpedCount}/{dailyMaxTotal}
+                </strong>
               </span>
             </div>
 
@@ -434,6 +456,7 @@ export const AssistCenter: React.FC<AssistCenterProps> = ({
                             nickname={partner.nickname}
                             avatarText={partner.avatarText}
                             avatarColor={partner.avatarColor}
+                            src={partner.avatarUrl}
                             className="w-[40px] h-[40px] ring-[1.5px] ring-white"
                           />
                         </div>

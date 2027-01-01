@@ -193,6 +193,11 @@ export default function App() {
   // Video ad simulation / native CSJ ad states
   const [adModalOpen, setAdModalOpen] = useState(false);
   const [adSeconds, setAdSeconds] = useState(4);
+  const [pendingAssistTarget, setPendingAssistTarget] = useState<{
+    targetUid?: string;
+    targetShareCode?: string;
+    nickname: string;
+  } | null>(null);
   const [adRoundSnapshot, setAdRoundSnapshot] = useState(1);
   const [isAdMatching, setIsAdMatching] = useState(false);
   const [isMallLoading, setIsMallLoading] = useState(false);
@@ -388,6 +393,28 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [fetchHomeState]);
+
+  // Keep home/task status fresh while app is visible (invitee may complete tasks on another device)
+  const hasHome = Boolean(home);
+  useEffect(() => {
+    if (!authMode || !hasHome) return;
+    const refreshIfVisible = (consumeBridge = false) => {
+      if (document.visibilityState !== 'visible') return;
+      void fetchHomeState(consumeBridge).catch(() => {
+        // Ignore transient refresh errors
+      });
+    };
+    const onFocus = () => refreshIfVisible(true);
+    const onPageShow = () => refreshIfVisible(true);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('pageshow', onPageShow);
+    const timer = window.setInterval(() => refreshIfVisible(false), 10000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [authMode, fetchHomeState, hasHome]);
 
   // 初始化穿山甲广告 SDK（与参考项目 Home.vue 一致：只初始化，不启用预缓存；Web 预览继续走模拟弹窗）
   useEffect(() => {
@@ -688,8 +715,115 @@ export default function App() {
     }
   };
 
+  const submitAssistHelp = async (
+    target: { targetUid?: string; targetShareCode?: string; nickname: string },
+    ad: { adTransId: string; adSlotId: string; ecpm?: number; deviceId?: string }
+  ) => {
+    try {
+      const { data } = await prdApi.submitAssist({
+        targetUid: target.targetUid,
+        targetShareCode: target.targetShareCode,
+        adTransId: ad.adTransId,
+        adSlotId: ad.adSlotId,
+        ecpm: ad.ecpm,
+        deviceId: ad.deviceId,
+        mode: 'help_back',
+      });
+      syncServerClock(data.serverNow);
+      if (data.accepted) {
+        playCoinFeedback(muted, 'coin');
+        const full = resolveProgressFull(homeRef.current?.progressFull);
+        showToast(
+          `已为【${target.nickname}】助力成功 +${formatBpsPercent(data.helperAdded, full)}（${data.todayCountWithTarget}/10）`,
+          'success'
+        );
+        await fetchHomeState(false);
+      } else {
+        playCoinFeedback(muted, 'error');
+        showToast(data.rejectMsg || '今日助力已达上限', 'error');
+      }
+    } catch {
+      playCoinFeedback(muted, 'error');
+      showToast('助力提交失败，请稍后重试', 'error');
+    }
+  };
+
+  const getDailyHelpUsage = useCallback(() => {
+    const current = homeRef.current;
+    const limit = Math.max(1, Math.trunc(current?.myAssist.dailyMaxTotal ?? 30));
+    const used =
+      typeof current?.myAssist.todayHelpedCount === 'number'
+        ? Math.max(0, Math.trunc(current.myAssist.todayHelpedCount))
+        : (current?.assistedPartners ?? []).reduce(
+            (sum, p) => sum + Math.max(0, p.todayHelpedByMe),
+            0
+          );
+    return { used, limit };
+  }, []);
+
+  const handleAssistAd = async (
+    target: { targetUid?: string; targetShareCode?: string; nickname: string },
+    busyUid?: string
+  ) => {
+    if (isAdMatching) {
+      showToast('广告加载中，请稍候', 'info');
+      return;
+    }
+    const usage = getDailyHelpUsage();
+    if (usage.used >= usage.limit) {
+      showToast(`今日助力次数已达上限（${usage.used}/${usage.limit}），明天再来吧`, 'error');
+      return;
+    }
+    // Web 预览：保留 4 秒模拟广告弹窗；Android 原生端必须完整观看真实激励视频
+    if (!isNativeAdAvailable()) {
+      setPendingAssistTarget(target);
+      setAdSeconds(4);
+      setAdModalOpen(true);
+      return;
+    }
+    if (busyUid) setBusyPartnerUid(busyUid);
+    setIsAdMatching(true);
+    try {
+      const result = await showRewardVideo();
+      console.log('[ASSIST] 激励视频完成，ECPM:', result.ecpm, '广告位ID:', result.slotId);
+      await submitAssistHelp(target, {
+        adTransId: `ad_${generateUuid().slice(0, 12)}`,
+        adSlotId: result.slotId,
+        ecpm: result.ecpm,
+        deviceId: getAdDeviceId(),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (message === '用户中途返回') {
+        showToast('广告未看完，完整观看后才能为好友助力', 'error');
+      } else if (message === '已有广告正在处理') {
+        showToast('广告加载中，请稍候', 'info');
+      } else {
+        showToast('暂无合适广告匹配，请点击重试', 'error');
+      }
+    } finally {
+      setIsAdMatching(false);
+      if (busyUid) setBusyPartnerUid(null);
+    }
+  };
+
   const completeAdVideo = async (simulateFail: boolean) => {
     setAdModalOpen(false);
+    const assistTarget = pendingAssistTarget;
+    setPendingAssistTarget(null);
+    if (assistTarget) {
+      if (simulateFail) {
+        showToast('广告未看完，无法为好友助力', 'error');
+        return;
+      }
+      await submitAssistHelp(assistTarget, {
+        adTransId: `ad_${generateUuid().slice(0, 12)}`,
+        adSlotId: REWARD_VIDEO_SLOT_ID,
+        ecpm: 0,
+        deviceId: isNativeAdAvailable() ? getAdDeviceId() : undefined,
+      });
+      return;
+    }
     await submitAdReward({ simulateFail });
   };
 
@@ -883,10 +1017,27 @@ export default function App() {
     }
   };
 
+  const refreshHomeSilently = useCallback(() => {
+    void fetchHomeState(false).catch(() => {
+      // Ignore transient refresh errors
+    });
+  }, [fetchHomeState]);
+
+  const openFriendsDrawer = () => {
+    setShowFriendsDrawer(true);
+    refreshHomeSilently();
+  };
+
+  const openPosterPage = () => {
+    setSubPage('poster');
+    scrollAppToTop();
+    refreshHomeSilently();
+  };
+
   const handleInviteAction = async (channel: 'wechat' | 'poster' | 'copy') => {
     if (!home) return;
     if (channel === 'poster') {
-      setSubPage('poster');
+      openPosterPage();
       return;
     }
     await copyTextWithFallback(
@@ -930,62 +1081,29 @@ export default function App() {
     if (!detectedCode) return;
     const code = detectedCode;
     setDetectedCode(null);
-    const { data } = await prdApi.submitAssist({
-      targetShareCode: code,
-      mode: 'help_back',
-    });
-    syncServerClock(data.serverNow);
-    if (data.accepted) {
-      playCoinFeedback(muted, 'coin');
-      if (data.selfBonusAdded > 0) {
-        setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded, homeRef.current?.progressFull)}`);
-        setCoinBurstKey((k) => k + 1);
-      }
-      showToast(
-        `已为好友助力 +${formatBpsPercent(data.helperAdded, homeRef.current?.progressFull)}，你获得互助奖励 +${formatBpsPercent(
-          data.selfBonusAdded,
-          homeRef.current?.progressFull
-        )}`,
-        'success'
-      );
-      await fetchHomeState(false);
-    } else {
-      playCoinFeedback(muted, 'error');
-      showToast(data.rejectMsg || '今日助力已达上限', 'error');
-    }
+    await handleAssistAd({ targetShareCode: code, nickname: '好友' });
   };
 
   const handleHelpPartner = async (partner: AssistedPartner) => {
-    setBusyPartnerUid(partner.uid);
-    try {
-      const { data } = await prdApi.submitAssist({
+    const current = homeRef.current;
+    const partnerNow = current?.assistedPartners.find((p) => p.uid === partner.uid);
+    if (partnerNow?.partnerStatus === 'LOCKED_TODAY') {
+      showToast('对方今日已领满 5.20 元，明天再来吧', 'error');
+      return;
+    }
+    const perFriendLimit = current?.myAssist.dailyMaxPerFriend ?? 10;
+    if (partnerNow && partnerNow.todayHelpedByMe >= perFriendLimit) {
+      showToast(`今日已为该好友助力满 ${perFriendLimit} 次啦，明天再来吧`, 'error');
+      return;
+    }
+    await handleAssistAd(
+      {
         targetUid: partner.uid,
         targetShareCode: partner.shareCode,
-        adTransId: `assist_ad_${Date.now()}`,
-        mode: 'help_back',
-      });
-      syncServerClock(data.serverNow);
-      if (data.accepted) {
-        playCoinFeedback(muted, 'coin');
-        if (data.selfBonusAdded > 0) {
-          setCoinBurstLabel(`+${formatBpsPercent(data.selfBonusAdded, homeRef.current?.progressFull)}`);
-          setCoinBurstKey((k) => k + 1);
-        }
-        showToast(
-          `已为【${partner.nickname}】助力成功（${data.todayCountWithTarget}/10），自得 +${formatBpsPercent(
-            data.selfBonusAdded,
-            homeRef.current?.progressFull
-          )}`,
-          'success'
-        );
-        await fetchHomeState(false);
-      } else {
-        playCoinFeedback(muted, 'error');
-        showToast(data.rejectMsg, 'error');
-      }
-    } finally {
-      setBusyPartnerUid(null);
-    }
+        nickname: partner.nickname,
+      },
+      partner.uid
+    );
   };
 
   const handleAddAssistFriend = async (friendUid: string): Promise<boolean> => {
@@ -1146,6 +1264,11 @@ export default function App() {
     setIsMallSearchOpen(false);
     setActiveTab(tab);
     scrollAppToTop();
+    if (authMode && home) {
+      void fetchHomeState(false).catch(() => {
+        // Ignore transient refresh errors
+      });
+    }
   };
 
   const handleOpenWithdrawRecords = () => {
@@ -1164,6 +1287,15 @@ export default function App() {
     await copyTextWithFallback(text);
     showToast(`已复制${label} ${text}`, 'success');
   };
+
+  const dailyMaxTotal = Math.max(1, Math.trunc(home?.myAssist.dailyMaxTotal ?? 30));
+  const todayHelpedCount =
+    typeof home?.myAssist.todayHelpedCount === 'number'
+      ? Math.max(0, Math.trunc(home.myAssist.todayHelpedCount))
+      : (home?.assistedPartners ?? []).reduce(
+          (sum, p) => sum + Math.max(0, p.todayHelpedByMe),
+          0
+        );
 
   if (booting) {
     return (
@@ -1478,10 +1610,7 @@ export default function App() {
                       onOpenMobileQa={() => setShowMobileQa(true)}
                       onOpenMallBrowse={() => void handleOpenMallBrowse()}
                       onWatchAd={handleOpenAd}
-                      onInviteNewUser={() => {
-                        setSubPage('poster');
-                        scrollAppToTop();
-                      }}
+                      onInviteNewUser={openPosterPage}
                       onSimulateInviteQualified={() =>
                         void runDevControl(
                           'simulateInviteQualified',
@@ -1489,10 +1618,7 @@ export default function App() {
                           '已模拟新客完成注册登录并看完 1 个广告（任务二达标）'
                         )
                       }
-                      onScrollToAssist={() => {
-                        setSubPage('poster');
-                        scrollAppToTop();
-                      }}
+                      onScrollToAssist={openPosterPage}
                       onOpenWithdraw={handleOpenWithdraw}
                       onSetReminder={() => {
                         setReminderSet(true);
@@ -1505,12 +1631,15 @@ export default function App() {
                     <div className="px-3.5 pt-3 space-y-3">
                       <AssistCenter
                         dailyMaxPerFriend={home.myAssist.dailyMaxPerFriend}
+                        dailyMaxTotal={dailyMaxTotal}
+                        todayHelpedCount={todayHelpedCount}
                         todayTotalCount={home.myAssist.todayTotalCount}
                         slots={home.myAssist.slots}
                         feed={home.myAssist.feed}
                         partners={home.assistedPartners}
+                        progressFull={home.progressFull ?? home.dailyTasks.adProgress.progressFull}
                         onInviteAction={(ch) => void handleInviteAction(ch)}
-                        onOpenFriendsDrawer={() => setShowFriendsDrawer(true)}
+                        onOpenFriendsDrawer={openFriendsDrawer}
                       />
 
                       <MatrixAppsList
@@ -1605,10 +1734,7 @@ export default function App() {
                       setSubPage('team');
                       scrollAppToTop();
                     }}
-                    onOpenInvitePoster={() => {
-                      setSubPage('poster');
-                      scrollAppToTop();
-                    }}
+                    onOpenInvitePoster={openPosterPage}
                     onGoHomeAssist={() => {
                       setActiveTab('redpacket');
                       window.setTimeout(() => {
@@ -1706,7 +1832,7 @@ export default function App() {
 
               {/* Floating bottom-right Friends Leaderboard Pendant (Red Packet Home only) */}
               {subPage === null && activeTab === 'redpacket' && (
-                <FloatingFriendsButton onOpen={() => setShowFriendsDrawer(true)} />
+                <FloatingFriendsButton onOpen={openFriendsDrawer} />
               )}
 
               {/* Friends Leaderboard & Add Mutual Friend Bottom Sheet */}
@@ -1715,6 +1841,8 @@ export default function App() {
                   myUid={currentUid}
                   myWithdrawCount={home.withdrawRecords.length}
                   dailyMaxPerFriend={home.myAssist.dailyMaxPerFriend}
+                  dailyMaxTotal={dailyMaxTotal}
+                  todayHelpedCount={todayHelpedCount}
                   partners={home.assistedPartners}
                   todaySlots={home.myAssist.slots}
                   busyPartnerUid={busyPartnerUid}
