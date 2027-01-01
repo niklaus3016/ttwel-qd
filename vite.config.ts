@@ -30,6 +30,10 @@ export default defineConfig(({mode}) => {
         },
       },
     ],
+    // 兼容较旧 Android System WebView，避免可选链/空值合并等新语法导致白屏
+    build: {
+      target: 'es2015',
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
